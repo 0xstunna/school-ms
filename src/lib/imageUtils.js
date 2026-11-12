@@ -82,13 +82,24 @@ const loadImage = (src) =>
  * Compress an image to a base64 data URL.
  *
  * - Downscales only (never upscales) so small logos stay crisp.
- * - PNG stays PNG (preserves transparency).
+ * - PNG stays PNG (preserves transparency). If the PNG data URL exceeds
+ *   ~270,000 characters, it is flattened on a white background and emitted
+ *   as JPEG at quality 0.85 instead.
  * - JPG / WebP become JPEG at quality 0.85.
+ * - Rejects any final result over ~400,000 characters with a friendly error.
  *
  * @param {File | string} input  a File or a data URL string
  * @param {number} [maxDimension=300] max width or height in px
  * @returns {Promise<string>} base64 data URL
  */
+
+// If a transparent PNG compresses to more than this many base64 characters,
+// flatten it on white and emit JPEG instead.
+const PNG_CHAR_THRESHOLD = 270000;
+
+// Reject any final data URL longer than this (friendly, actionable error).
+const MAX_RESULT_CHARS = 400000;
+
 export const compressImage = async (input, maxDimension = MAX_DIMENSION) => {
   const src = typeof input === 'string' ? input : await readAsDataUrl(input);
   const img = await loadImage(src);
@@ -114,10 +125,28 @@ export const compressImage = async (input, maxDimension = MAX_DIMENSION) => {
     ? src.startsWith('data:image/png')
     : input.type === 'image/png';
 
+  let dataUrl;
   if (isPng) {
-    return canvas.toDataURL('image/png');
+    dataUrl = canvas.toDataURL('image/png');
+    // Large transparent PNGs bloat in base64 — flatten on white, emit JPEG.
+    if (dataUrl.length > PNG_CHAR_THRESHOLD) {
+      ctx.clearRect(0, 0, drawWidth, drawHeight);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, drawWidth, drawHeight);
+      ctx.drawImage(img, 0, 0, drawWidth, drawHeight);
+      dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    }
+  } else {
+    dataUrl = canvas.toDataURL('image/jpeg', 0.85);
   }
-  return canvas.toDataURL('image/jpeg', 0.85);
+
+  if (dataUrl.length > MAX_RESULT_CHARS) {
+    throw new Error(
+      'Image is too large after compression. Please upload a smaller image (under ~400 KB compressed).'
+    );
+  }
+
+  return dataUrl;
 };
 
-export { ACCEPTED_TYPES, MAX_UPLOAD_BYTES, MAX_DIMENSION };
+export { ACCEPTED_TYPES, MAX_UPLOAD_BYTES, MAX_DIMENSION, PNG_CHAR_THRESHOLD, MAX_RESULT_CHARS };

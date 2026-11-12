@@ -29,7 +29,24 @@ import { safeGet, setDocument, updateDocument } from './firebase.js';
 const COL = 'config';
 const DOC = 'grading_settings';
 
-export const getGradingSettings = async () => safeGet(COL, DOC);
+export const getGradingSettings = async () => {
+  try {
+    const saved = await safeGet(COL, DOC);
+    if (!saved) return { ...DEFAULT_GRADING_SETTINGS };
+    // Merge saved values over defaults. Replace arrays wholesale (gradeBands)
+    // — never merge by index. Never return null to callers.
+    return {
+      ...DEFAULT_GRADING_SETTINGS,
+      ...saved,
+      gradeBands: Array.isArray(saved.gradeBands) && saved.gradeBands.length
+        ? saved.gradeBands
+        : [...DEFAULT_GRADING_SETTINGS.gradeBands],
+    };
+  } catch {
+    // Fall back to defaults if the fetch fails (e.g. Firestore unreachable).
+    return { ...DEFAULT_GRADING_SETTINGS };
+  }
+};
 
 export const createOrUpdateGradingSettings = async (data, updatedBy) => {
   const now = new Date().toISOString();
@@ -82,3 +99,19 @@ export const DEFAULT_GRADE_BANDS = [
 export const DEFAULT_CERTIFICATE_RULE = { minSubjectsAtDOrAbove: 1 };
 export const DEFAULT_CA_WEIGHT = 0.2;
 export const DEFAULT_EXAM_WEIGHT = 0.8;
+
+/**
+ * Default (placeholder) grading settings used when the Firestore
+ * `config/grading_settings` document is missing or the fetch fails, so that
+ * results computation (and any consumer reading `.gradeBands`) never receives
+ * `null` settings.
+ *
+ * These grade bands are PLACEHOLDERS flagged "VERIFY WITH UNEB":
+ * VERIFY WITH UNEB before printing real report cards.
+ */
+export const DEFAULT_GRADING_SETTINGS = {
+  caWeight:        DEFAULT_CA_WEIGHT,
+  examWeight:      DEFAULT_EXAM_WEIGHT,
+  certificateRule: DEFAULT_CERTIFICATE_RULE,
+  gradeBands:      [...DEFAULT_GRADE_BANDS],
+};

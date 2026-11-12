@@ -941,7 +941,7 @@ export const Settings = () => {
             caWeight:                  gs.caWeight,
             examWeight:                gs.examWeight,
             minSubjectsAtDOrAbove:     gs.certificateRule?.minSubjectsAtDOrAbove ?? 1,
-            gradeBands: JSON.stringify((gs.gradeBands || DEFAULT_GRADE_BANDS).map((b) => ({ letter: b.letter, min: b.min, descriptor: b.descriptor })).filter(Boolean), null, 2),
+            gradeBands: JSON.stringify((gs?.gradeBands ?? DEFAULT_GRADE_BANDS).map((b) => ({ letter: b.letter, min: b.min, descriptor: b.descriptor })).filter(Boolean), null, 2),
           });
         }
       } catch (e) {
@@ -971,18 +971,34 @@ export const Settings = () => {
 
   const handleSaveGrading = async () => {
     if (!gradingForm.caWeight || !gradingForm.examWeight) { setError('CA and exam weights are required.'); return; }
+    const caW = Number(gradingForm.caWeight);
+    const exW = Number(gradingForm.examWeight);
+    if (Number.isNaN(caW) || Number.isNaN(exW)) { setError('CA and exam weights must be numbers.'); return; }
+    if (Math.abs((caW + exW) - 1) > 1e-9) { setError('CA weight + exam weight must sum to 1 (100%).'); return; }
     let bands;
     try {
       bands = JSON.parse(gradingForm.gradeBands || '[]');
     } catch (e) { setError('Grade bands must be valid JSON.'); return; }
     if (!bands.length) { setError('At least one grade band is required.'); return; }
-    // bands sorted descending by min
-    bands = bands.map((b) => ({ letter: b.letter, min: Number(b.min), descriptor: b.descriptor || '' })).sort((a, b) => b.min - a.min);
+    // Normalise each band
+    bands = bands.map((b) => ({ letter: String(b.letter || '').trim(), min: Number(b.min), descriptor: String(b.descriptor || '').trim() }));
+    // Validate each band: non-empty label, min in 0..100
+    for (const b of bands) {
+      if (!b.letter) { setError('Every band needs a letter/label.'); return; }
+      if (Number.isNaN(b.min) || b.min < 0 || b.min > 100) { setError('Each band min must be between 0 and 100.'); return; }
+    }
+    // Sort descending by min (highest cut-off first)
+    bands.sort((a, b) => b.min - a.min);
+    // No duplicate cut-offs (overlapping bands)
+    const mins = bands.map((b) => b.min);
+    if (new Set(mins).size !== mins.length) { setError('Duplicate band cut-offs are not allowed (overlapping bands).'); return; }
+    // Lowest band must start at 0 so every score 0-100 is covered (no gaps)
+    if (bands[bands.length - 1].min !== 0) { setError('The lowest band must start at 0 so every score 0-100 is covered.'); return; }
     setGradingSaving(true);
     try {
       await createOrUpdateGradingSettings({
-        caWeight: Number(gradingForm.caWeight),
-        examWeight: Number(gradingForm.examWeight),
+        caWeight: caW,
+        examWeight: exW,
         certificateRule: { minSubjectsAtDOrAbove: Number(gradingForm.minSubjectsAtDOrAbove) || 1 },
         gradeBands: bands,
       }, user?.id);
@@ -1089,7 +1105,7 @@ export const Settings = () => {
               {grading && (
                 <p className="text-xs text-slate-400 mt-2">
                   <span className="font-semibold">Current bands:</span> {' '}
-                  {(grading.gradeBands || []).map((b) => `${b.letter} ≥ ${b.min}`).join(' · ')}
+                  {(grading?.gradeBands ?? []).map((b) => `${b.letter} ≥ ${b.min}`).join(' · ')}
                   {grading.gradeBands?.some((b) => b.note) && <span className="text-amber-700 ml-2">⚠ Some bands are placeholders — VERIFY WITH UNEB</span>}
                 </p>
               )}

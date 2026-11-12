@@ -20,7 +20,7 @@ import { getExams, getResultsForExam } from '../db/examService.js';
 import { getStudents } from '../db/studentService.js';
 import { getConfig } from '../db/configService.js';
 import { getClassConfig } from '../db/classService.js';
-import { getGradingSettings } from '../db/gradingSettingsService.js';
+import { getGradingSettings, DEFAULT_GRADING_SETTINGS } from '../db/gradingSettingsService.js';
 import { getGradingSystem, ASSESSMENT_MODES } from '../gradingSystems/index.js';
 
 const CA_EXAM_TYPES = ['CAT', 'Midterm'];
@@ -72,7 +72,7 @@ export const computeResultsForClass = async ({ classLevel, academicYear, term, s
   const config = await getConfig();
   const currentAcademicYear = config?.academicYear || academicYear;
   const classConfig = academicYear ? await getClassConfig(classLevel, academicYear) : null;
-  const settings = await getGradingSettings();
+  const settings = (await getGradingSettings().catch(() => null)) ?? DEFAULT_GRADING_SETTINGS;
 
   const gradingSystem = getGradingSystem({
     classLevel,
