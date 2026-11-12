@@ -14,7 +14,6 @@ export const getStudents = async (filters = {}) => {
     results = results.filter(
       (s) =>
         s.fullName?.toLowerCase().includes(q) ||
-        s.admissionNumber?.toLowerCase().includes(q) ||
         s.referenceId?.toLowerCase().includes(q) ||
         s.schoolpayCode?.toLowerCase().includes(q) ||
         s.curriculum?.toLowerCase().includes(q)
@@ -31,35 +30,24 @@ export const getStudentBySchoolpayCode = async (code) => {
 };
 
 export const createStudent = async (data) => {
-  const all = await getAllDocs(COL);
-  const admissionNumber =
-    data.admissionNumber?.trim() || `ADM${String(all.length + 1).padStart(4, '0')}`;
-
-  if (all.find((s) => s.admissionNumber === admissionNumber))
-    throw new Error('Admission number already exists.');
-
   const schoolpayCode = (data.schoolpayCode || '').trim();
-  const today         = new Date().toISOString().split('T')[0];
+  if (!schoolpayCode) throw new Error('SchoolPay Code is required.');
 
-  // Brand-new imported students use the SchoolPay code as the Firestore doc ID
-  // so the same file can be re-imported idempotently. Manual students keep the
-  // existing random ID. Never change existing doc IDs (marks reference them).
-  let id, source;
-  if (schoolpayCode) {
-    const existing = await safeGet(COL, schoolpayCode);
-    if (existing) throw new Error(`A student with SchoolPay code ${schoolpayCode} already exists.`);
-    id      = schoolpayCode;
-    source  = 'schoolpay';
-  } else {
-    id      = generateId('student');
-    source  = 'manual';
-  }
+  const all = await getAllDocs(COL);
+  if (all.find((s) => String(s.schoolpayCode || '').trim() === schoolpayCode))
+    throw new Error(`A student with SchoolPay code ${schoolpayCode} already exists.`);
+
+  const today = new Date().toISOString().split('T')[0];
+
+  // Students are identified by SchoolPay Code, which is also the Firestore doc ID
+  // so re-imports are idempotent. Existing doc IDs are never changed.
+  const id      = schoolpayCode;
+  const source  = 'schoolpay';
 
   const docData = {
     type:                 'student',
     schoolpayCode,
     source,
-    admissionNumber,
     fullName:             data.fullName.trim(),
     dateOfBirth:          data.dateOfBirth          || '',
     gender:               data.gender               || '',
@@ -93,14 +81,13 @@ export const updateStudent = async (id, updates) => {
     classLevel,
     stream,
     classStream: `${classLevel}${stream}`,
-    // schoolpayCode and source are set at creation (import vs manual) and are
-    // never changed through the edit form — they override anything in updates.
     schoolpayCode: existing.schoolpayCode || '',
     source:        existing.source || 'manual',
-    // Preserve fields if not being updated
     curriculum: updates.curriculum !== undefined ? updates.curriculum : existing.curriculum || '',
     referenceId: updates.referenceId !== undefined ? updates.referenceId : existing.referenceId || '',
   };
+  // admissionNumber is no longer stored; strip it if present in updates.
+  delete payload.admissionNumber;
   await updateDocument(COL, id, payload);
   return { ...existing, ...payload, id };
 };
@@ -110,4 +97,15 @@ export const deleteStudent = async (id) => deleteDocument(COL, id);
 export const getStudentCount = async () => {
   const all = await getAllDocs(COL);
   return all.filter((s) => s.status === 'active').length;
+};
+
+/**
+ * Read-only diagnostic: students missing a SchoolPay Code.
+ * Used before admission number is removed, so every student can be identified
+ * by SchoolPay Code. Accepts an optional `students` list for testing; otherwise
+ * reads all students. Does not modify any data.
+ */
+export const getStudentsWithoutSchoolpayCode = async (students = null) => {
+  const all = students ?? (await getAllDocs(COL));
+  return all.filter((s) => !s.schoolpayCode || String(s.schoolpayCode).trim() === '');
 };

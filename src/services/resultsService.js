@@ -165,11 +165,18 @@ export const computeResultsForClass = async ({ classLevel, academicYear, term, s
     // Overall result through the grading system interface
     const overall = gradingSystem.gradeOverall({ subjectGrades });
 
-    // Legacy aggregate fields (byte-identical to previous behaviour)
-    const attempted = subjectRows.filter((r) => r.totalMarks !== null);
-    const aggMarks = attempted.reduce((s, r) => s + r.totalMarks, 0);
-    const aggOutOf = attempted.reduce((s, r) => s + r.totalOutOf, 0);
-    const avgPercentage = aggOutOf > 0 ? Math.round((aggMarks / aggOutOf) * 100) : null;
+    // Legacy aggregate fields (byte-identical to previous behaviour).
+    // NLSC cards carry no totals/aggregates/percentages: S1–S4 must not
+    // display position, total, aggregate, percentage or division.
+    let aggMarks = null;
+    let aggOutOf = null;
+    let avgPercentage = null;
+    if (!isNlsc) {
+      const attempted = subjectRows.filter((r) => r.totalMarks !== null);
+      aggMarks = attempted.reduce((s, r) => s + r.totalMarks, 0);
+      aggOutOf = attempted.reduce((s, r) => s + r.totalOutOf, 0);
+      avgPercentage = aggOutOf > 0 ? Math.round((aggMarks / aggOutOf) * 100) : null;
+    }
 
     const streamKey = student.stream
       ? `${student.classLevel}${student.stream}`
@@ -178,10 +185,9 @@ export const computeResultsForClass = async ({ classLevel, academicYear, term, s
     const card = {
       student,
       subjectRows,
-      // Legacy fields (NLSC leaves these null / '—'; print layer renders NLSC fields instead)
-      aggMarks: isNlsc ? null : aggMarks,
-      aggOutOf: isNlsc ? null : aggOutOf,
-      avgPercentage: isNlsc ? null : avgPercentage,
+      aggMarks,
+      aggOutOf,
+      avgPercentage,
       overallGrade: isNlsc ? null : (overall.letter ?? '—'),
       overallRemarks: isNlsc ? null : (overall.descriptor ?? ''),
       // NLSC overall fields
@@ -197,10 +203,11 @@ export const computeResultsForClass = async ({ classLevel, academicYear, term, s
     return card;
   });
 
-  // Delegate both stream + overall class ranking to the grading system.
-  // Sets streamPosition, streamTotal, overallClassPosition, overallClassTotal,
-  // position, totalInClass on every card.
-  gradingSystem.rank(reportCards);
+  // Delegate stream + overall class ranking to the grading system.
+  // Only LEGACY implements rank() — NLSC cards carry no positions or totals.
+  if (typeof gradingSystem.rank === 'function') {
+    gradingSystem.rank(reportCards);
+  }
 
   return {
     reportCards,

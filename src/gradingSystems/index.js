@@ -44,16 +44,18 @@ export function isYearBasedNLSC({ classLevel, academicYear, currentAcademicYear 
  * @returns {'LEGACY'|'NLSC'}
  */
 export function resolveAssessmentMode({ classLevel, academicYear, classConfig, currentAcademicYear } = {}) {
-  // 1. Stored mode on the class takes precedence (set by migration or admin).
+  // S1–S4 are always NLSC under the Uganda NLSC blueprint. Legacy grading
+  // (D1–F9 stanines, aggregates, divisions, positions) must never be
+  // reachable for S1–S4, regardless of stored class mode or academic year.
+  if (NLSC_CLASSES.includes(classLevel)) return ASSESSMENT_MODES.NLSC;
+
+  // S5–S6 (and anything else) stay on legacy UCE grading. Respect a stored
+  // assessment mode if present; otherwise fall back to LEGACY.
   if (classConfig && classConfig.assessmentMode) {
     const m = String(classConfig.assessmentMode).toUpperCase();
     if (m === ASSESSMENT_MODES.LEGACY || m === ASSESSMENT_MODES.NLSC) return m;
   }
-
-  // 2. Year-based fallback.
-  return isYearBasedNLSC({ classLevel, academicYear, currentAcademicYear })
-    ? ASSESSMENT_MODES.NLSC
-    : ASSESSMENT_MODES.LEGACY;
+  return ASSESSMENT_MODES.LEGACY;
 }
 
 /**

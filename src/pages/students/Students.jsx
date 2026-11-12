@@ -35,7 +35,7 @@ function buildYearOptions(currentYear) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const EMPTY = {
-  schoolpayCode: '', admissionNumber: '', fullName: '', dateOfBirth: '', gender: '',
+  schoolpayCode: '', fullName: '', dateOfBirth: '', gender: '',
   classLevel: 'S1', stream: 'A', guardianName: '', guardianPhone: '',
   guardianRelationship: '', enrollmentDate: '', notes: '', source: 'manual',
 };
@@ -93,8 +93,6 @@ const StudentModal = ({ open, onClose, onSave, existing }) => {
         <FormRow>
           <Input label="Full Name" required placeholder="Student full name"
             value={form.fullName} onChange={set('fullName')} disabled={readOnly} />
-          <Input label="Admission No." placeholder="Auto-generated if blank"
-            value={form.admissionNumber} onChange={set('admissionNumber')} />
           <Input label="SchoolPay Code" placeholder="SchoolPay reference number"
             value={form.schoolpayCode} onChange={set('schoolpayCode')} disabled={readOnly} />
         </FormRow>
@@ -357,7 +355,7 @@ const Students = () => {
 
         {/* Filters */}
         <div className="flex flex-wrap items-center gap-3 mb-5">
-          <Input placeholder="Search name or admission no…" icon={Search}
+          <Input placeholder="Search name or SchoolPay Code…" icon={Search}
             value={search} onChange={(e) => setSearch(e.target.value)} className="flex-1 min-w-48 max-w-xs" />
           <Select value={filterClass} onChange={(e) => setFilterClass(e.target.value)}
             placeholder="All Classes" className="w-36">
@@ -395,7 +393,7 @@ const Students = () => {
             <table className="w-full">
               <thead>
                 <tr className="border-b-2 border-slate-100">
-                  {['Adm. No.', 'SchoolPay Code', 'Full Name', 'Class', 'Gender', 'Enrolled', 'Guardian', 'Status', 'Actions'].map((h) => (
+                  {['SchoolPay Code', 'Full Name', 'Class', 'Gender', 'Enrolled', 'Guardian', 'Status', 'Actions'].map((h) => (
                     <th key={h} className="text-left py-2.5 px-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">{h}</th>
                   ))}
                 </tr>
@@ -403,7 +401,6 @@ const Students = () => {
               <tbody className="divide-y divide-slate-50">
                 {students.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-50/70 transition-colors group">
-                    <td className="py-3 px-3 text-sm font-mono text-slate-500">{s.admissionNumber}</td>
                     <td className="py-3 px-3 text-sm font-mono text-slate-500">{s.schoolpayCode || '—'}</td>
                     <td className="py-3 px-3">
                       <p className="text-sm font-medium text-slate-800">{s.fullName}</p>

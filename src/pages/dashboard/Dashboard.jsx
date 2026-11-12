@@ -90,10 +90,10 @@ const Dashboard = () => {
               <p className="text-sm font-medium text-amber-800">
                 No modules are enabled for your role yet
               </p>
-              <p className="text-xs text-amber-700 mt-1">
+              {/* <p className="text-xs text-amber-700 mt-1">
                 Contact an administrator to enable finance modules (fees,
                 payroll, expenses) for bursar accounts.
-              </p>
+              </p> */}
             </div>
           </div>
         </Card>

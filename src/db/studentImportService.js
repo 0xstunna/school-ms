@@ -176,16 +176,8 @@ export function validateRows(rows, codeMap, validClasses = CLASSES) {
   return {ready, problems};
 }
 
-// ── Reconcile: match code-less existing students by admission number, then name + class ──
+// ── Reconcile: match code-less existing students by name + class ──
 export function matchExisting(readyRows, students) {
-  // Index code-less students by admission number
-  const byAdmissionNo = new Map();
-  for (const s of students) {
-    if (!s.schoolpayCode && s.admissionNumber) {
-      byAdmissionNo.set(s.admissionNumber.trim().toLowerCase(), s);
-    }
-  }
-
   // Index code-less students by normalised name + class
   const byNameClass = new Map();
   for (const s of students) {
@@ -199,15 +191,6 @@ export function matchExisting(readyRows, students) {
   for (const item of readyRows) {
     // Skip rows already matched to an existing code
     if (item.action) continue;
-
-    // Try admission number match
-    const admNo = (item.row.admissionNumber || '').trim();
-    if (admNo && byAdmissionNo.has(admNo.toLowerCase())) {
-      item.action = 'link';
-      item.existingStudent = byAdmissionNo.get(admNo.toLowerCase());
-      item.matchMethod = 'admissionNumber';
-      continue;
-    }
 
     // Try name + class match (only unambiguous)
     const nameKey = `${item.fullName.toLowerCase()}|${item.classLevel}`;
@@ -324,7 +307,6 @@ export async function commitImport(acceptedRows, options = {}, deps = {}) {
           type: 'student',
           schoolpayCode: item.code,
           source: 'schoolpay',
-          admissionNumber: item.row.admissionNumber || '',
           fullName: item.fullName,
           dateOfBirth: '',
           gender: '',

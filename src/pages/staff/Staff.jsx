@@ -3,12 +3,13 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   Plus, Search, Edit2, Trash2, Users, Banknote, Receipt,
   Settings as SettingsIcon, Save, AlertTriangle, Printer,
-  BarChart2, TrendingUp, PieChart, Download,
+  BarChart2, TrendingUp, PieChart, Download, RefreshCw,
 } from 'lucide-react';
 import { getStaff, createStaff, updateStaff, deleteStaff } from '../../db/staffService.js';
 import { getPayrollEntries, recordPayroll, getExpenses, recordExpense, deleteExpense } from '../../db/payrollService.js';
 import { getConfig, updateConfig } from '../../db/configService.js';
 import { getGradingSettings, createOrUpdateGradingSettings, DEFAULT_GRADE_BANDS } from '../../db/gradingSettingsService.js';
+import { getStudentsWithoutSchoolpayCode } from '../../db/studentService.js';
 import { printPayrollReceipt } from '../../utils/printUtils.js';
 import { exportData, downloadJson } from '../../db/exportService.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -918,6 +919,11 @@ export const Settings = () => {
   const [exporting, setExporting]         = useState(false);
   const [exportSaved, setExportSaved]     = useState(false);
 
+  // SchoolPay Code coverage report (read-only diagnostic)
+  const [studentsWithoutCode, setStudentsWithoutCode] = useState([]);
+  const [reportLoading, setReportLoading]   = useState(false);
+  const [reportError, setReportError]       = useState('');
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -952,6 +958,40 @@ export const Settings = () => {
     })();
     return () => { cancelled = true; };
   }, []);
+
+  // ── SchoolPay Code coverage report (read-only diagnostic) ──
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      setReportLoading(true);
+      setReportError('');
+      try {
+        const rows = await getStudentsWithoutSchoolpayCode();
+        if (cancelled) return;
+        setStudentsWithoutCode(rows);
+      } catch (e) {
+        if (cancelled) return;
+        setReportError(e.message || 'Failed to load SchoolPay Code report.');
+      } finally {
+        if (!cancelled) setReportLoading(false);
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, []);
+
+  const loadSchoolpayReport = async () => {
+    setReportLoading(true);
+    setReportError('');
+    try {
+      const rows = await getStudentsWithoutSchoolpayCode();
+      setStudentsWithoutCode(rows);
+    } catch (e) {
+      setReportError(e.message || 'Failed to load SchoolPay Code report.');
+    } finally {
+      setReportLoading(false);
+    }
+  };
 
   const set = (f) => (e) => setForm((p) => ({ ...p, [f]: e.target.value }));
 
@@ -1139,6 +1179,70 @@ export const Settings = () => {
               </Button>
               {exportSaved && <span className="text-emerald-600 text-sm font-medium ml-3">✓ Backup downloaded</span>}
             </div>
+          </div>
+
+          {/* SchoolPay Code coverage report — read-only pre-migration diagnostic. */}
+          <div className="border-t border-slate-100 pt-5 mt-6">
+            <h4 className="text-sm font-semibold text-slate-700 mb-3">SchoolPay Code coverage report</h4>
+            <p className="text-xs text-slate-500 mb-3">
+              Students missing a SchoolPay Code. Assign a code to each before
+              admission number is removed. Read-only — no data is changed.
+            </p>
+            <div className="flex items-center gap-3 mb-3">
+              <Button
+                icon={RefreshCw}
+                onClick={loadSchoolpayReport}
+                loading={reportLoading}
+                disabled={reportLoading}
+                size="sm"
+              >
+                {reportLoading ? 'Loading…' : 'Refresh report'}
+              </Button>
+              {reportError && (
+                <span className="text-xs text-red-600 bg-red-50 border border-red-200 px-2 py-1 rounded">
+                  {reportError}
+                </span>
+              )}
+            </div>
+            {reportLoading ? (
+              <LoadingScreen />
+            ) : studentsWithoutCode.length === 0 ? (
+              <p className="text-xs text-emerald-600 bg-emerald-50 border border-emerald-200 rounded px-3 py-2">
+                ✓ All students have a SchoolPay Code.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs border border-slate-200 rounded-lg">
+                  <thead>
+                    <tr className="bg-slate-50">
+                      <th className="px-3 py-2 text-left">Full name</th>
+                      <th className="px-3 py-2 text-left">Class</th>
+                      <th className="px-3 py-2 text-left">Admission No.</th>
+                      <th className="px-3 py-2 text-left">Source</th>
+                      <th className="px-3 py-2 text-left">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {studentsWithoutCode.map((s) => (
+                      <tr key={s.id}>
+                        <td className="px-3 py-2">{s.fullName || '—'}</td>
+                        <td className="px-3 py-2">{s.classStream || s.classLevel || '—'}</td>
+                        <td className="px-3 py-2 font-mono">{s.admissionNumber || '—'}</td>
+                        <td className="px-3 py-2">{s.source || '—'}</td>
+                        <td className="px-3 py-2">{s.status || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={5} className="px-3 py-2 text-xs text-slate-500">
+                        {studentsWithoutCode.length} student{studentsWithoutCode.length !== 1 ? 's' : ''} missing a SchoolPay Code.
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       </Card>

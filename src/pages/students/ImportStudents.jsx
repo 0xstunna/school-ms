@@ -21,7 +21,6 @@ const FIELDS = [
   { key: 'schoolpayCode', label: 'SchoolPay Code', required: true },
   { key: 'fullName', label: 'Full Name', required: true },
   { key: 'classLevel', label: 'Class Level', required: true },
-  { key: 'admissionNumber', label: 'Admission Number', required: false },
 ];
 
 // Alternate header names auto-mapped to each field (checked after the field key
@@ -31,7 +30,6 @@ const FIELD_SYNONYMS = {
   schoolpayCode: ['reference number', 'referencenumber', 'reference no'],
   fullName: ['student name', 'studentname'],
   classLevel: ['class', 'grade', 'form'],
-  admissionNumber: ['no.', 'admission no', 'admissionno'],
 };
 
 const ImportStudents = () => {
@@ -206,7 +204,7 @@ const ImportStudents = () => {
       setAllStudents(students);
 
       // Pre-classify ready rows so link rows can be shown and skipped on preview.
-      // This lets an admin spot and skip a wrong admission-number / name+class match
+      // This lets an admin spot and skip a wrong name+class match
       // before the confirm screen.
       if (ready.length > 0) {
         const matched = matchExisting([...ready], students);

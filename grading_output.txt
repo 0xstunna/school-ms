@@ -1,0 +1,12 @@
+﻿--- Legacy grading ---
+  legacy: PASS
+--- NLSC subject grading ---
+--- NLSC missing CA / exam ---
+  missing CA/exam: PASS
+--- NLSC overall ---
+  overall: PASS
+--- NLSC certificate rule ---
+  certificate rule: PASS
+--- NLSC no aggregate/division ---
+  NLSC overall exposes subjectsAtDOrAbove/certificateEligible instead of aggregate/division: PASS
+--- Mode selection ---

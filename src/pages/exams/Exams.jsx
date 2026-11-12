@@ -408,7 +408,7 @@ const ReportCardsModal = ({ open, onClose, config }) => {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-navy-900 text-white">
-                    <th className="px-4 py-2.5 text-left font-semibold text-xs uppercase tracking-wide">Pos</th>
+                      
                     <th className="px-4 py-2.5 text-left font-semibold text-xs uppercase tracking-wide">Student</th>
                     {cards.subjects.map((s) => (
                       <th key={s} className="px-3 py-2.5 text-center font-semibold text-xs uppercase tracking-wide whitespace-nowrap">{s}</th>
@@ -435,7 +435,7 @@ const ReportCardsModal = ({ open, onClose, config }) => {
                         className={`border-b border-slate-100 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'} hover:bg-navy-50/40 transition-colors`}
                       >
                         <td className="px-4 py-2.5 text-xs text-slate-400 font-medium">
-                          {card.position ?? '—'}
+                          — 
                         </td>
                         <td className="px-4 py-2.5">
                           <p className="font-medium text-slate-800">{card.student.fullName}</p>

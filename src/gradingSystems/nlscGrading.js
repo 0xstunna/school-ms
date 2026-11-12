@@ -175,49 +175,6 @@ export function createNlscGrading(settings = {}) {
     };
   }
 
-  /**
-   * Rank NLSC report cards in place by final score (desc, nulls last),
-   * deterministic admission-number tie-break.
-   *
-   * @param {object[]} reportCards
-   */
-  function rank(reportCards) {
-    const cards = reportCards || [];
-
-    const streamGroups = {};
-    cards.forEach((card) => {
-      const key = card.streamKey || card.stream || '';
-      if (!streamGroups[key]) streamGroups[key] = [];
-      streamGroups[key].push(card);
-    });
-
-    Object.values(streamGroups).forEach((group) => {
-      const sorted = [...group].sort(nlscCompare);
-      sorted.forEach((card, i) => {
-        card.streamPosition = card.score !== null ? i + 1 : null;
-        card.streamTotal = group.length;
-      });
-    });
-
-    const classSorted = [...cards].sort(nlscCompare);
-    classSorted.forEach((card, i) => {
-      card.overallClassPosition = card.score !== null ? i + 1 : null;
-      card.overallClassTotal = cards.length;
-      card.position = card.overallClassPosition;
-      card.totalInClass = card.overallClassTotal;
-    });
-  }
-
-  function nlscCompare(a, b) {
-    if (b.score == null && a.score == null) return 0;
-    if (b.score == null) return -1;
-    if (a.score == null) return 1;
-    if (b.score !== a.score) return b.score - a.score;
-    const an = a.student && (a.student.admissionNumber || a.student.id) || '';
-    const bn = b.student && (b.student.admissionNumber || b.student.id) || '';
-    return an.localeCompare(bn);
-  }
-
   function certificateEligible(subjectGrades) {
     const grades = subjectGrades || [];
     const graded = grades.filter((sg) => !sg.notGraded && sg.score !== null);
@@ -231,7 +188,6 @@ export function createNlscGrading(settings = {}) {
     defaultExamWeight,
     gradeSubject,
     gradeOverall,
-    rank,
     certificateEligible,
   };
 }

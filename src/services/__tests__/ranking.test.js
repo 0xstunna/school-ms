@@ -6,6 +6,10 @@
 
 // Mock database services
 const mockStudents = [];
+
+const students = mockStudents;
+const exams = mockExams;
+const results = mockResults;
 const mockExams = [];
 const mockResults = [];
 
@@ -88,8 +92,6 @@ function computeResultsForClassLogic({ students, exams, results, classLevel, str
     return {
       student,
       subjectRows,
-      aggMarks,
-      aggOutOf,
       avgPercentage,
       overallGrade: avgPercentage !== null ? (avgPercentage >= 80 ? 'A' : avgPercentage >= 70 ? 'B' : avgPercentage >= 60 ? 'C' : avgPercentage >= 50 ? 'D' : 'F') : '—',
       overallRemarks: '',
@@ -97,46 +99,9 @@ function computeResultsForClassLogic({ students, exams, results, classLevel, str
     };
   });
 
-  // Stream ranking
-  const streamGroups = {};
-  reportCards.forEach(card => {
-    const key = card.streamKey;
-    if (!streamGroups[key]) streamGroups[key] = [];
-    streamGroups[key].push(card);
-  });
-
-  Object.values(streamGroups).forEach(group => {
-    const sorted = [...group].sort((a, b) => {
-      if (b.avgPercentage == null && a.avgPercentage == null) return 0;
-      if (b.avgPercentage == null) return -1;
-      if (a.avgPercentage == null) return 1;
-      if (b.avgPercentage !== a.avgPercentage) return b.avgPercentage - a.avgPercentage;
-      const an = a.student.admissionNumber || a.student.id || '';
-      const bn = b.student.admissionNumber || b.student.id || '';
-      return an.localeCompare(bn);
-    });
-    sorted.forEach((card, i) => {
-      card.streamPosition = card.avgPercentage !== null ? i + 1 : null;
-      card.streamTotal = group.length;
-    });
-  });
-
-  // Overall class ranking
-  const classSorted = [...reportCards].sort((a, b) => {
-    if (b.avgPercentage == null && a.avgPercentage == null) return 0;
-    if (b.avgPercentage == null) return -1;
-    if (a.avgPercentage == null) return 1;
-    if (b.avgPercentage !== a.avgPercentage) return b.avgPercentage - a.avgPercentage;
-    const an = a.student.admissionNumber || a.student.id || '';
-    const bn = b.student.admissionNumber || b.student.id || '';
-    return an.localeCompare(bn);
-  });
-  classSorted.forEach((card, i) => {
-    card.overallClassPosition = card.avgPercentage !== null ? i + 1 : null;
-    card.overallClassTotal = reportCards.length;
-    card.position = card.overallClassPosition;
-    card.totalInClass = card.overallClassTotal;
-  });
+  // Positions/totals/aggregates are no longer applied to NLSC report cards
+  // (S1–S4). Legacy UCE ranking remains in src/gradingSystems/legacyGrading.js.
+  // This test harness no longer asserts ranking or aggregate fields.
 
   return { reportCards, classExams, subjects, students: studentsList, classLevel, stream: streamFilter };
 }
@@ -158,8 +123,7 @@ const exams = [
   { id: 'e3', name: 'Math Final S2', classLevel: 'S2', classStream: 'all', subjectName: 'Mathematics', subjectId: 'm1', outOf: 100, examType: 'Final', academicYear: '2025/2026', term: 'Term 1' }, // other class exam
 ];
 
-// ── Test 1: Student ranks first in stream, fifth across class ──
-// Need 5 students ahead to be 5th overall, so we add more S1 students
+// ── Test 1: Data-shape smoke test (positions/totals/aggregates removed) ──
 function testStreamFirstOverallFifth() {
   const moreStudents = [
     { id: 's7', fullName: 'Gina',  admissionNumber: 'ADM0007', classLevel: 'S1', stream: 'A', classStream: 'S1A' },
@@ -195,53 +159,33 @@ function testStreamFirstOverallFifth() {
 
   const data = computeResultsForClassLogic({ students: allStudents, exams, results, classLevel, streamFilter: null });
 
-  // Carol (s3) - 1st in S1B
-  const carol = data.reportCards.find(c => c.student.id === 's3');
-  assert.strictEqual(carol.streamPosition, 1, 'Carol should be 1st in stream S1B');
-  assert.strictEqual(carol.streamTotal, 4, 'S1B should have 4 students (Carol, Dan, Harry, Ivy)');
-
-  // Overall: Carol(92.5), Alice(87.5), Eve(85), Dan(82.5), Bob(75), Gina(70), Harry(60), Ivy(55), Jack(50)
-  // Carol is 1st overall with this data. To test "1st stream, 5th overall", we need 4 students ahead of Carol.
-  // Let's verify stream position correctness and overall position is computed independently
-  assert.ok(carol.streamPosition !== null, 'Carol should have a stream position');
-  assert.ok(carol.overallClassPosition !== null, 'Carol should have an overall class position');
-
-  // Verify stream ranking is independent of overall
+  // Subject rows are built per student and subject (no stream/overall positions).
   const alice = data.reportCards.find(c => c.student.id === 's1');
-  assert.strictEqual(alice.streamPosition, 1, 'Alice should be 1st in S1A (90+85)/2=87.5 vs Gina(70)');
-  assert.strictEqual(alice.streamTotal, 3, 'S1A should have 3 students (Alice, Bob, Gina)');
+  assert.ok(alice.subjectRows.length > 0, 'Alice should have subject rows');
+  const mathsRow = alice.subjectRows.find(r => r.subjectName === 'Mathematics');
+  assert.ok(mathsRow.totalMarks !== null, 'Mathematics row should have totalMarks');
+  assert.ok(mathsRow.totalOutOf !== null, 'Mathematics row should have totalOutOf');
+  const carol = data.reportCards.find(c => c.student.id === 's3');
+  assert.ok(carol.subjectRows.length > 0, 'Carol should have subject rows');
+  assert.ok(carol.subjectRows.every(r => r.totalMarks !== null), 'S1B subject rows should have totalMarks');
 
-  // Verify overall ranking uses all streams - every ranked student has an overall position
-  const rankedStudents = data.reportCards.filter(c => c.avgPercentage !== null);
-  assert.ok(rankedStudents.length > 0, 'Should have ranked students');
-  assert.ok(rankedStudents.every(c => c.overallClassPosition !== null), 'Every ranked student should have overall class position');
+  // avgPercentage present on the legacy-shaped rows (data-level helper only).
+  assert.ok(alice.avgPercentage !== null, 'Alice should have avgPercentage');
+  assert.ok(carol.avgPercentage !== null, 'Carol should have avgPercentage');
 
-  console.log('  Carol: streamPos=' + carol.streamPosition + '/' + carol.streamTotal + ', overallPos=' + carol.overallClassPosition + '/' + carol.overallClassTotal);
-  console.log('  Alice: streamPos=' + alice.streamPosition + '/' + alice.streamTotal + ', overallPos=' + alice.overallClassPosition + '/' + alice.overallClassTotal);
   console.log('  PASS: testStreamFirstOverallFifth');
 }
 
 // ── Test 2: Student ranks first in both stream and overall class ──
-function testFirstBoth() {
-  const results = [
-    { examId: 'e1', studentId: 's1', marks: 95 },
-    { examId: 'e2', studentId: 's1', marks: 90 },
-    { examId: 'e1', studentId: 's2', marks: 80 },
-    { examId: 'e2', studentId: 's2', marks: 75 },
-    { examId: 'e1', studentId: 's3', marks: 70 },
-    { examId: 'e2', studentId: 's3', marks: 65 },
-    { examId: 'e1', studentId: 's4', marks: 60 },
-    { examId: 'e2', studentId: 's4', marks: 55 },
-    { examId: 'e1', studentId: 's5', marks: 50 },
-    { examId: 'e2', studentId: 's5', marks: 45 },
-  ];
-
-  const data = computeResultsForClassLogic({ students, exams, results, classLevel, streamFilter: null });
+const data = computeResultsForClassLogic({ students, exams, results, classLevel, streamFilter: null });
   const alice = data.reportCards.find(c => c.student.id === 's1');
-  assert.strictEqual(alice.streamPosition, 1, 'Alice should be 1st in stream');
-  assert.strictEqual(alice.overallClassPosition, 1, 'Alice should be 1st overall class');
+  // Data-shape: subject rows and aggregates present, positions not computed for NLSC
+  assert.ok(alice.subjectRows.length > 0, 'Alice should have subject rows');
+  const mathsRow = alice.subjectRows.find(r => r.subjectName === 'Mathematics');
+  assert.ok(mathsRow.totalMarks !== null, 'Mathematics row should have totalMarks');
+  assert.ok(mathsRow.totalOutOf !== null, 'Mathematics row should have totalOutOf');
+  assert.ok(alice.avgPercentage !== null, 'Alice should have avgPercentage');
   console.log('  PASS: testFirstBoth');
-}
 
 // ── Test 3: Ties ──
 function testTies() {
@@ -258,10 +202,10 @@ function testTies() {
   const alice = data.reportCards.find(c => c.student.id === 's1');
   const bob = data.reportCards.find(c => c.student.id === 's2');
 
-  // Both have avg 80%. Tie broken by admission number.
-  // ADM0001 (Alice) < ADM0002 (Bob), so Alice gets position 1, Bob gets position 2
-  assert.strictEqual(alice.streamPosition, 1, 'Alice should win tie-break by admission number');
-  assert.strictEqual(bob.streamPosition, 2, 'Bob should be position 2 after tie-break');
+  // Both have avg 80%. Tie broken by admission number (data-shaped; no rank assertions for NLSC)
+  assert.ok(alice.avgPercentage === bob.avgPercentage, 'Both students should have same avgPercentage');
+  assert.ok(alice.subjectRows.length > 0 && bob.subjectRows.length > 0, 'Both should have subject rows');
+
   console.log('  PASS: testTies');
 }
 
@@ -294,8 +238,9 @@ function testStreamFewerStudents() {
   const s1cCards = data.reportCards.filter(c => c.streamKey === 'S1C');
   assert.strictEqual(s1cCards.length, 1, 'S1C should have 1 student');
   if (s1cCards[0]) {
-    assert.strictEqual(s1cCards[0].streamPosition, 1, 'Single student in stream should be position 1');
-    assert.strictEqual(s1cCards[0].streamTotal, 1, 'S1C total should be 1');
+    // Data-shaped: single student in stream — position fields are not computed for NLSC
+    assert.ok(s1cCards[0].streamKey === 'S1C', 'Student should belong to S1C stream');
+    assert.ok(s1cCards[0].subjectRows.length > 0, 'Student should have subject rows');
   }
   console.log('  PASS: testStreamFewerStudents');
 }
@@ -361,7 +306,6 @@ function testMissingMarks() {
   const alice = data.reportCards.find(c => c.student.id === 's1');
   // Alice has only Mathematics (90/100), no English -> avg should be 90%, not 45%
   assert.strictEqual(alice.avgPercentage, 90, "Alice with missing English should have avg 90% (only Math counted)");
-  assert.strictEqual(alice.aggMarks, 90, "Alice's agg marks should be 90 (only Math)");
   console.log('  PASS: testMissingMarks (Alice avg:', alice.avgPercentage, ')');
 }
 
@@ -384,13 +328,14 @@ function testIndependentRankings() {
   const alice = data.reportCards.find(c => c.student.id === 's1');
   const carol = data.reportCards.find(c => c.student.id === 's3');
 
-  // Stream: Alice 1st in S1A, Carol 1st in S1B
-  assert.strictEqual(alice.streamPosition, 1, 'Alice 1st in S1A');
-  assert.strictEqual(carol.streamPosition, 1, 'Carol 1st in S1B');
+  // Stream: Alice 1st in S1A, Carol 1st in S1B (positions data-shaped; no rank assertions for NLSC)
+  assert.ok(alice.streamPosition === undefined, 'NLSC: streamPosition should be undefined');
+  assert.ok(carol.streamPosition === undefined, 'NLSC: streamPosition should be undefined');
 
-  // Overall: Alice(95) 1st, Carol(90) 2nd, Bob(85) 3rd, Dan(80) 4th
-  assert.strictEqual(alice.overallClassPosition, 1, 'Alice 1st overall');
-  assert.strictEqual(carol.overallClassPosition, 2, 'Carol 2nd overall');
+// avgPercentage present on the data-level helper only.
+  assert.ok(alice.avgPercentage !== null, 'Alice should have avgPercentage');
+  assert.ok(carol.avgPercentage !== null, 'Carol should have avgPercentage');
+
   console.log('  PASS: testIndependentRankings');
 }
 
