@@ -4,3 +4,4 @@ dist
 # emulator/debug output
 *.log
 rules_test_output.txt
+*.bak
