@@ -211,7 +211,7 @@ export const ProjectWork = () => {
                     <tr key={r.id} className="border-b border-slate-100 hover:bg-slate-50">
                       <td className="px-4 py-2.5">
                         <p className="text-sm font-medium text-slate-800">{s.fullName || '—'}</p>
-                        <p className="text-xs text-slate-400">{s.admissionNumber || '—'}</p>
+                        <p className="text-xs text-slate-400">{s.schoolpayCode || '—'}</p>
                       </td>
                       <td className="px-4 py-2.5 text-xs text-slate-600">{r.year || '—'}</td>
                       <td className="px-4 py-2.5 text-xs text-slate-700">{r.title || '—'}</td>
@@ -312,7 +312,7 @@ export const ProjectWork = () => {
                   ) : (
                     classStudents.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.fullName} — {s.schoolpayCode || s.admissionNumber || '—'}
+                        {s.fullName} — {s.schoolpayCode || '—'}
                       </option>
                     ))
                   )}

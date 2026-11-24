@@ -350,6 +350,16 @@ export async function applyMigration({ write = false } = {}) {
           { letter: 'D', min: 35, descriptor: 'basic',         note: 'VERIFY WITH UNEB' },
           { letter: 'E', min: 0,  descriptor: 'elementary',    note: 'VERIFY WITH UNEB' },
         ],
+        identifierBands: [
+          { identifier: 1, minScore: 80, descriptor: 'excellent',   note: 'VERIFY WITH UNEB' },
+          { identifier: 2, minScore: 65, descriptor: 'satisfactory', note: 'VERIFY WITH UNEB' },
+          { identifier: 3, minScore: 0,  descriptor: 'basic',       note: 'VERIFY WITH UNEB' },
+        ],
+        resultCodeThresholds: {
+          result1MinSubjectsAtDOrAbove: 2,
+          result1MinProjectWork: 1,
+          result2MinProjectWork: 0,
+        },
         createdAt: now,
         updatedAt: now,
       };

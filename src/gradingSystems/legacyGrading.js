@@ -110,10 +110,10 @@ export { getDivision };
  * Rank legacy report cards in place.
  *
  * Mirrors resultsService exactly: sort by avgPercentage desc (nulls last),
- * deterministic admission-number tie-break, null position for ungraded.
+ * deterministic SchoolPay Code tie-break, null position for ungraded.
  *
  * @param {object[]} reportCards  each card must carry `.score` (avgPercentage),
- *                                `.student.admissionNumber` and `.student.id`
+ *                                `.student.schoolpayCode` and `.student.id`
  */
 export function rank(reportCards) {
   const cards = reportCards || [];
@@ -150,8 +150,8 @@ function legacyCompare(a, b) {
   if (b.score == null) return -1;
   if (a.score == null) return 1;
   if (b.score !== a.score) return b.score - a.score;
-  const an = a.student && (a.student.admissionNumber || a.student.id) || '';
-  const bn = b.student && (b.student.admissionNumber || b.student.id) || '';
+  const an = a.student && (a.student.schoolpayCode || a.student.id) || '';
+  const bn = b.student && (b.student.schoolpayCode || b.student.id) || '';
   return an.localeCompare(bn);
 }
 

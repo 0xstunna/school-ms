@@ -205,7 +205,7 @@ const MarksModal = ({ open, onClose, exam }) => {
                 <span className="col-span-1 text-xs text-slate-400">{idx + 1}</span>
                 <div className="col-span-5">
                   <p className="text-sm font-medium text-slate-800">{s.fullName}</p>
-                  <p className="text-xs text-slate-400">{s.admissionNumber}</p>
+                  <p className="text-xs text-slate-400">{s.schoolpayCode || '—'}</p>
                 </div>
                 <div className="col-span-3 flex flex-col gap-0.5">
                   <input type="number" min="0" max={exam?.outOf}
@@ -439,7 +439,7 @@ const ReportCardsModal = ({ open, onClose, config }) => {
                         </td>
                         <td className="px-4 py-2.5">
                           <p className="font-medium text-slate-800">{card.student.fullName}</p>
-                          <p className="text-xs text-slate-400">{card.student.admissionNumber}</p>
+                          <p className="text-xs text-slate-400">{card.student.schoolpayCode || '—'}</p>
                         </td>
                         {cards.subjects.map((subj) => {
                           const row = card.subjectRows.find((r) => r.subjectName === subj);
@@ -644,9 +644,9 @@ const BroadsheetModal = ({ open, onClose, config }) => {
                         <td className="px-4 py-2.5 text-xs text-slate-400 font-medium">{idx + 1}</td>
                         <td className="px-4 py-2.5">
                           <p className="font-medium text-slate-800">{card.student.fullName}</p>
-                          <p className="text-xs text-slate-400">{card.student.admissionNumber}</p>
+                          <p className="text-xs text-slate-400">{card.student.schoolpayCode || '—'}</p>
                         </td>
-                        <td className="px-4 py-2.5 text-xs text-slate-600">{card.student.admissionNumber}</td>
+                        <td className="px-4 py-2.5 text-xs text-slate-600">{card.student.schoolpayCode || '—'}</td>
                         <td className="px-4 py-2.5 text-xs text-slate-600">
                           {card.streamKey || (card.student.classLevel || classLevel) + (card.student.stream || '')}
                         </td>

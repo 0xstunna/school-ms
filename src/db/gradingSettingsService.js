@@ -115,3 +115,20 @@ export const DEFAULT_GRADING_SETTINGS = {
   certificateRule: DEFAULT_CERTIFICATE_RULE,
   gradeBands:      [...DEFAULT_GRADE_BANDS],
 };
+
+/** Identifier bands for the 1–3 school identifier (not UNEB grades).
+ *  Mapped from average AoI score; admin‑editable via Settings → Grading.
+ *  Default bands: score >= 80 → identifier 1; >= 65 → identifier 2; else → identifier 3.
+ */
+export const DEFAULT_IDENTIFIER_BANDS = [
+  { identifier: 1, minScore: 80, descriptor: 'excellent',   note: 'VERIFY WITH UNEB' },
+  { identifier: 2, minScore: 65, descriptor: 'satisfactory', note: 'VERIFY WITH UNEB' },
+  { identifier: 3, minScore: 0,  descriptor: 'basic',       note: 'VERIFY WITH UNEB' },
+];
+
+/** Default result‑code thresholds (admin‑editable via Settings → Grading). */
+export const DEFAULT_RESULT_CODE_THRESHOLDS = {
+  result1MinSubjectsAtDOrAbove: 2,
+  result1MinProjectWork: 1,
+  result2MinProjectWork: 0,
+};

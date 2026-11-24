@@ -240,17 +240,16 @@ console.log('  NLSC overall exposes subjectsAtDOrAbove/certificateEligible inste
 // ---------------------------------------------------------------------------
 console.log('--- Mode selection ---');
 
-// Stored mode wins over year-based rule
+// S1–S4 are always NLSC under the UNEB blueprint, regardless of stored
+// class mode or academic year.
 assert.strictEqual(
   resolveAssessmentMode({ classLevel: 'S1', academicYear: '2026/2027', classConfig: { assessmentMode: 'LEGACY' }, currentAcademicYear: '2026/2027' }),
-  'LEGACY'
+  'NLSC'
 );
 assert.strictEqual(
   resolveAssessmentMode({ classLevel: 'S1', academicYear: '2026/2027', classConfig: { assessmentMode: 'NLSC' }, currentAcademicYear: '2025/2026' }),
   'NLSC'
 );
-
-// Year-based fallback: current-year S1-S4 -> NLSC
 assert.strictEqual(
   resolveAssessmentMode({ classLevel: 'S1', academicYear: '2026/2027', classConfig: {}, currentAcademicYear: '2026/2027' }),
   'NLSC'
@@ -260,7 +259,17 @@ assert.strictEqual(
   'NLSC'
 );
 
-// Everything else -> LEGACY
+// Non-current-year or missing year S1–S4 still NLSC (class level drives the mode).
+assert.strictEqual(
+  resolveAssessmentMode({ classLevel: 'S1', academicYear: '2025/2026', classConfig: {}, currentAcademicYear: '2026/2027' }),
+  'NLSC'
+);
+assert.strictEqual(
+  resolveAssessmentMode({ classLevel: 'S1', academicYear: null, classConfig: {}, currentAcademicYear: '2026/2027' }),
+  'NLSC'
+);
+
+// S5–S6 stay on legacy UCE grading; respect a stored class mode if present.
 assert.strictEqual(
   resolveAssessmentMode({ classLevel: 'S5', academicYear: '2026/2027', classConfig: {}, currentAcademicYear: '2026/2027' }),
   'LEGACY'
@@ -269,15 +278,9 @@ assert.strictEqual(
   resolveAssessmentMode({ classLevel: 'S6', academicYear: '2026/2027', classConfig: {}, currentAcademicYear: '2026/2027' }),
   'LEGACY'
 );
-// Non-current-year S1 -> LEGACY
 assert.strictEqual(
-  resolveAssessmentMode({ classLevel: 'S1', academicYear: '2025/2026', classConfig: {}, currentAcademicYear: '2026/2027' }),
-  'LEGACY'
-);
-// Missing year -> safe default LEGACY
-assert.strictEqual(
-  resolveAssessmentMode({ classLevel: 'S1', academicYear: null, classConfig: {}, currentAcademicYear: '2026/2027' }),
-  'LEGACY'
+  resolveAssessmentMode({ classLevel: 'S5', academicYear: '2026/2027', classConfig: { assessmentMode: 'NLSC' }, currentAcademicYear: '2026/2027' }),
+  'NLSC'
 );
 
 assert.ok(NLSC_CLASSES.includes('S1') && NLSC_CLASSES.includes('S4'));

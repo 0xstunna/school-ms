@@ -50,7 +50,6 @@ function row(code, overrides = {}) {
     schoolpayCode: code,
     fullName: 'Student',
     classLevel: 'S1',
-    admissionNumber: '',
     ...overrides,
   };
 }
@@ -121,23 +120,23 @@ console.log('--- matchExisting ---');
 
 const students = [
   student('SP001', {id: 's1', fullName: 'Alice', classLevel: 'S1'}),
-  student('', {id: 's2', fullName: 'Bob', admissionNumber: 'ADM001', classLevel: 'S1', schoolpayCode: '', source: 'manual'}),
-  student('', {id: 's3', fullName: 'Carol', admissionNumber: '', classLevel: 'S2', schoolpayCode: '', source: 'manual'}),
-  student('', {id: 's4', fullName: 'Carol', admissionNumber: '', classLevel: 'S2', schoolpayCode: '', source: 'manual'}), // ambiguous name+class
+  student('', {id: 's2', fullName: 'Bob', classLevel: 'S1', schoolpayCode: '', source: 'manual'}),
+  student('', {id: 's3', fullName: 'Carol', classLevel: 'S2', schoolpayCode: '', source: 'manual'}),
+  student('', {id: 's4', fullName: 'Carol', classLevel: 'S2', schoolpayCode: '', source: 'manual'}), // ambiguous name+class
 ];
 
 const readyRows = [
-  {rowIndex: 0, row: {schoolpayCode: 'SP002', fullName: 'Alice', admissionNumber: '', classLevel: 'S1'}, code: 'SP002', classLevel: 'S1', fullName: 'Alice', action: undefined},
-  {rowIndex: 1, row: {schoolpayCode: 'SP003', fullName: 'Bob', admissionNumber: 'ADM001', classLevel: 'S1'}, code: 'SP003', classLevel: 'S1', fullName: 'Bob', action: undefined},
-  {rowIndex: 2, row: {schoolpayCode: 'SP004', fullName: 'Carol', admissionNumber: '', classLevel: 'S2'}, code: 'SP004', classLevel: 'S2', fullName: 'Carol', action: undefined},
-  {rowIndex: 3, row: {schoolpayCode: 'SP005', fullName: 'Dan', admissionNumber: '', classLevel: 'S3'}, code: 'SP005', classLevel: 'S3', fullName: 'Dan', action: undefined},
+  {rowIndex: 0, row: {schoolpayCode: 'SP002', fullName: 'Alice', classLevel: 'S1'}, code: 'SP002', classLevel: 'S1', fullName: 'Alice', action: undefined},
+  {rowIndex: 1, row: {schoolpayCode: 'SP003', fullName: 'Bob', classLevel: 'S1'}, code: 'SP003', classLevel: 'S1', fullName: 'Bob', action: undefined},
+  {rowIndex: 2, row: {schoolpayCode: 'SP004', fullName: 'Carol', classLevel: 'S2'}, code: 'SP004', classLevel: 'S2', fullName: 'Carol', action: undefined},
+  {rowIndex: 3, row: {schoolpayCode: 'SP005', fullName: 'Dan', classLevel: 'S3'}, code: 'SP005', classLevel: 'S3', fullName: 'Dan', action: undefined},
 ];
 
 matchExisting(readyRows, students);
 
 assert.strictEqual(readyRows[0].action, 'new', 'no match -> new');
-assert.strictEqual(readyRows[1].action, 'link', 'admission number match -> link');
-assert.strictEqual(readyRows[1].matchMethod, 'admissionNumber', 'matched by admission number');
+assert.strictEqual(readyRows[1].action, 'link', 'name+class match -> link');
+assert.strictEqual(readyRows[1].matchMethod, 'nameAndClass', 'matched by name and class');
 assert.strictEqual(readyRows[1].existingStudent.id, 's2', 'linked to Bob');
 assert.strictEqual(readyRows[2].action, 'new', 'ambiguous name+class -> new (not auto-linked)');
 assert.strictEqual(readyRows[3].action, 'new', 'no match -> new');
@@ -208,7 +207,7 @@ const mockGetConfig = async () => ({academicYear: '2026/2027', currentTerm: 'Ter
 
 // Test: new + update (2 ops, 1 batch, merge: true)
 const accepted1 = [
-  {action: 'new', code: 'NEW01', row: {admissionNumber: 'ADM01'}, fullName: 'New One', classLevel: 'S1'},
+  {action: 'new', code: 'NEW01', row: {}, fullName: 'New One', classLevel: 'S1'},
   {action: 'update', code: 'SP002', fullName: 'Bob Updated', classLevel: 'S1', existingStudent: student('SP002', {id: 's2', fullName: 'Bob', stream: 'A', guardianName: 'Guardian Bob'})},
 ];
 

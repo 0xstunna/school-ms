@@ -20,8 +20,9 @@ import { getExams, getResultsForExam } from '../db/examService.js';
 import { getStudents } from '../db/studentService.js';
 import { getConfig } from '../db/configService.js';
 import { getClassConfig } from '../db/classService.js';
-import { getGradingSettings, DEFAULT_GRADING_SETTINGS } from '../db/gradingSettingsService.js';
+import { getGradingSettings, DEFAULT_GRADING_SETTINGS, DEFAULT_RESULT_CODE_THRESHOLDS } from '../db/gradingSettingsService.js';
 import { getGradingSystem, ASSESSMENT_MODES } from '../gradingSystems/index.js';
+import { resultCode, computeIdentifier } from '../utils/resultCode.js';
 
 const CA_EXAM_TYPES = ['CAT', 'Midterm'];
 const EXAM_EXAM_TYPES = ['Final'];
@@ -195,6 +196,37 @@ export const computeResultsForClass = async ({ classLevel, academicYear, term, s
       totalSubjects: isNlsc ? overall.totalSubjects : null,
       certificateEligible: isNlsc ? overall.certificateEligible : false,
       subjectLetters: isNlsc ? overall.subjectLetters : null,
+      // Result code level (1 = full programme, 2 = partial, 3 = not gradable),
+      // computed from available NLSC data using admin-editable thresholds.
+      resultCodeLevel: isNlsc ? (function () {
+        const dOrAboveCount = overall.subjectsAtDOrAbove || 0;
+        const certEligible = overall.certificateEligible;
+        const totalSubjects = overall.totalSubjects || 0;
+        const projectWorkScore = overall.subjectLetters && overall.subjectLetters.length > 0
+          ? overall.subjectLetters[0] // use first subject's letter as proxy (A/E/B/C/D)
+          : null;
+        const thresholds = DEFAULT_RESULT_CODE_THRESHOLDS || {
+          result1MinSubjectsAtDOrAbove: 2,
+          result1MinProjectWork: 1,
+          result2MinProjectWork: 0,
+        };
+        const { result1MinSubjectsAtDOrAbove = 2,
+                result1MinProjectWork = 1,
+                result2MinProjectWork = 0 } = thresholds;
+
+        // Result 1: sufficient subjects at D+ + minimum project work
+        const pwScoreNum = projectWorkScore != null ? Number(projectWorkScore) : null;
+        if (dOrAboveCount >= result1MinSubjectsAtDOrAbove &&
+            (pwScoreNum === null || pwScoreNum >= result1MinProjectWork)) {
+          return 1;
+        }
+        // Result 2: project work present but insufficient subjects at D+
+        if (certEligible && pwScoreNum != null && pwScoreNum >= result2MinProjectWork) {
+          return 2;
+        }
+        // Result 3: insufficient evidence
+        return 3;
+      })() : null,
       // Sort score used by ranking: legacy = avgPercentage; NLSC = mean final score
       score: overall.score,
       streamKey,

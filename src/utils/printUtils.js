@@ -126,10 +126,9 @@ function renderLegacyCardHtml(cardData, schoolInfo, termInfo) {
 
       <div class="badge-row">
         <div class="badge"><strong>Name:</strong> ${student.fullName}</div>
-        <div class="badge"><strong>Adm No:</strong> ${student.admissionNumber || '—'}</div>
+        <div class="badge"><strong>SchoolPay Code:</strong> ${student.schoolpayCode || '—'}</div>
         <div class="badge"><strong>Class:</strong> ${student.classLevel || ''}${student.stream ? student.stream : ''}</div>
         ${student.gender ? `<div class="badge"><strong>Gender:</strong> ${student.gender}</div>` : ''}
-        ${student.schoolpayCode ? `<div class="badge"><strong>SchoolPay Code:</strong> ${student.schoolpayCode}</div>` : ''}
       </div>
 
       <table>
@@ -262,11 +261,10 @@ function renderNlscCardHtml(cardData, schoolInfo, termInfo) {
 
       <div class="badge-row">
         <div class="badge"><strong>Name:</strong> ${student.fullName}</div>
-        <div class="badge"><strong>Adm No:</strong> ${student.admissionNumber || '—'}</div>
+        <div class="badge"><strong>SchoolPay Code:</strong> ${student.schoolpayCode || '—'}</div>
         <div class="badge"><strong>Class:</strong> ${student.classLevel || ''}${student.stream ? student.stream : ''}</div>
         <div class="badge"><strong>Curriculum:</strong> New Lower Secondary</div>
         ${student.gender ? `<div class="badge"><strong>Gender:</strong> ${student.gender}</div>` : ''}
-        ${student.schoolpayCode ? `<div class="badge"><strong>SchoolPay Code:</strong> ${student.schoolpayCode}</div>` : ''}
       </div>
 
       <table>
@@ -469,7 +467,6 @@ export const printBroadsheet = (broadsheetData, schoolInfo = {}, termInfo = {}) 
     return '<tr style="border-bottom:1px solid #f1f5f9;' + (idx % 2 === 1 ? 'background:#f8fafc;' : '') + '">'
       + '<td style="padding:4px 6px;text-align:center;">' + (idx + 1) + '</td>'
       + '<td style="padding:4px 6px;">' + (card.student ? card.student.fullName : '') + '</td>'
-      + '<td style="padding:4px 6px;">' + (card.student && card.student.admissionNumber ? card.student.admissionNumber : '') + '</td>'
       + '<td style="padding:4px 6px;">' + (card.student && card.student.schoolpayCode ? card.student.schoolpayCode : '') + '</td>'
       + '<td style="padding:4px 6px;">' + studentStream + '</td>'
       + subjectCells
@@ -518,7 +515,6 @@ export const printBroadsheet = (broadsheetData, schoolInfo = {}, termInfo = {}) 
     + '<thead><tr>'
     + '<th style="text-align:center;padding:6px 4px;">#</th>'
     + '<th style="text-align:left;padding:6px 4px;">Student Name</th>'
-    + '<th style="text-align:center;padding:6px 4px;">Adm No</th>'
     + '<th style="text-align:center;padding:6px 4px;">SchoolPay Code</th>'
     + '<th style="text-align:left;padding:6px 4px;">Stream</th>'
     + subjectHeaders
@@ -577,7 +573,6 @@ function printNlscBroadsheet({ reportCards, subjects, classLevel, stream, school
     return '<tr style="border-bottom:1px solid #f1f5f9;' + (idx % 2 === 1 ? 'background:#f8fafc;' : '') + '">'
       + '<td style="padding:4px 6px;text-align:center;">' + (idx + 1) + '</td>'
       + '<td style="padding:4px 6px;">' + (card.student ? card.student.fullName : '') + '</td>'
-      + '<td style="padding:4px 6px;">' + (card.student && card.student.admissionNumber ? card.student.admissionNumber : '') + '</td>'
       + '<td style="padding:4px 6px;">' + (card.student && card.student.schoolpayCode ? card.student.schoolpayCode : '') + '</td>'
       + '<td style="padding:4px 6px;">' + studentStream + '</td>'
       + subjectCells
@@ -625,7 +620,6 @@ function printNlscBroadsheet({ reportCards, subjects, classLevel, stream, school
     + '<thead><tr>'
     + '<th style="text-align:center;padding:6px 4px;">#</th>'
     + '<th style="text-align:left;padding:6px 4px;">Student Name</th>'
-    + '<th style="text-align:center;padding:6px 4px;">Adm No</th>'
     + '<th style="text-align:center;padding:6px 4px;">SchoolPay Code</th>'
     + '<th style="text-align:left;padding:6px 4px;">Stream</th>'
     + subjectHeaders

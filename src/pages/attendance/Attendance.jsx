@@ -156,7 +156,7 @@ const Attendance = () => {
                     <span className="text-xs text-slate-400 w-7 text-right flex-shrink-0">{idx + 1}</span>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-slate-800">{student.fullName}</p>
-                      <p className="text-xs text-slate-400">{student.admissionNumber}</p>
+                      <p className="text-xs text-slate-400">{student.schoolpayCode || '—'}</p>
                     </div>
                     {/* Status buttons */}
                     <div className="flex items-center gap-1.5">

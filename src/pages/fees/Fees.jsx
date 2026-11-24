@@ -65,7 +65,7 @@ function exportCSV(rows, surEnabled, term, year) {
     ...rows.map((r) => {
       const base = [
         `"${r.fullName}"`,
-        r.admissionNumber,
+        r.schoolpayCode || '—',
         r.classStream,
         r.totalDue  ?? '',
         r.paid      ?? '',
@@ -414,7 +414,7 @@ const PaymentModal = ({ open, onClose, onSave, config, surConfig, selectedTerm, 
                   </div>
                   <div>
                     <p className="text-sm font-medium text-slate-800">{s.fullName}</p>
-                    <p className="text-xs text-slate-400">{s.admissionNumber} · {s.classStream}</p>
+                    <p className="text-xs text-slate-400">{s.schoolpayCode || '—'} · {s.classStream}</p>
                   </div>
                 </button>
               ))}
@@ -429,7 +429,7 @@ const PaymentModal = ({ open, onClose, onSave, config, surConfig, selectedTerm, 
             <div>
               <p className="text-sm font-semibold text-slate-800 leading-tight">{selected.fullName}</p>
               <p className="text-xs text-slate-400 mt-0.5">
-                {selected.admissionNumber} · {selected.classStream ?? `${selected.classLevel}${selected.stream ?? ''}`}
+                {selected.schoolpayCode || '—'} · {selected.classStream ?? `${selected.classLevel}${selected.stream ?? ''}`}
               </p>
             </div>
           </div>
@@ -672,7 +672,7 @@ const Fees = () => {
         return {
           id:              s.id,
           fullName:        s.fullName,
-          admissionNumber: s.admissionNumber,
+          schoolpayCode: s.schoolpayCode || '',
           classStream:     s.classStream || `${s.classLevel}${s.stream}`,
           totalDue:        b?.totalDue  ?? null,
           paid:            b?.totalPaid ?? null,
@@ -928,7 +928,7 @@ const Fees = () => {
                       className={`hover:bg-slate-50/70 transition-colors ${r.status === 'overdue' ? 'bg-amber-50/30' : ''}`}>
                       <td className="py-3 px-3">
                         <p className="text-sm font-medium text-slate-800">{r.fullName}</p>
-                        <p className="text-xs text-slate-400">{r.admissionNumber}</p>
+                        <p className="text-xs text-slate-400">{r.schoolpayCode || '—'}</p>
                       </td>
                       <td className="py-3 px-3">
                         <Badge variant="navy">{r.classStream}</Badge>

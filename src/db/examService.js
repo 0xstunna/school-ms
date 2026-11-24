@@ -1,5 +1,6 @@
 import { getAllDocs, safeGet, setDocument, deleteDocument, generateId } from './firebase.js';
 import { getGrade } from '../utils/grading.js';
+import { getPortfolio } from './portfolioService.js';
 
 const COL_EXAMS   = 'exams';
 const COL_RESULTS = 'exam_results';
@@ -76,5 +77,22 @@ export const saveResult = async (examId, studentId, marks, outOf, recordedBy) =>
   return { id, ...docData };
 };
 
-export const bulkSaveResults = async (examId, results, outOf, recordedBy) =>
-  Promise.all(results.map((r) => saveResult(examId, r.studentId, r.marks, outOf, recordedBy)));
+export const bulkSaveResults = async (examId, results, outOf, recordedBy) => {
+  // Determine academicYear from the exam document
+  const examDoc = await safeGet(COL_EXAMS, examId);
+  const academicYear = examDoc?.academicYear || new Date().getFullYear();
+
+  // Gate: every student must have a portfolio before marks can be saved
+  const missing = [];
+  for (const r of results) {
+    const portfolio = await getPortfolio(r.studentId, academicYear);
+    if (!portfolio) missing.push(r.studentId);
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `Portfolio required before marks entry. Missing portfolios for: ${missing.join(', ')}`
+    );
+  }
+
+  return Promise.all(results.map((r) => saveResult(examId, r.studentId, r.marks, outOf, recordedBy)));
+};

@@ -1,353 +1,234 @@
 /**
- * Ranking tests for computeResultsForClass
- * These tests mock the database layer and verify the dual ranking logic.
+ * Ranking tests
+ * =============
+ *
+ * Two tracks:
+ *   - NLSC (S1–S4): no positions, no totals, no percentages, no aggregates,
+ *     no divisions. Report cards carry subject letters only.
+ *   - Legacy (S5–S6): stream + overall class positions, aggregates, divisions,
+ *     deterministic SchoolPay Code tie-break.
+ *
  * Run with: node src/services/__tests__/ranking.test.js
  */
 
-// Mock database services
-const mockStudents = [];
+import assert from 'node:assert/strict';
+import { rank, getDivision } from '../../gradingSystems/legacyGrading.js';
 
-const students = mockStudents;
-const exams = mockExams;
-const results = mockResults;
-const mockExams = [];
-const mockResults = [];
+// ============================================================================
+// NLSC track — S1–S4: no positions / totals / aggregates / divisions
+// ============================================================================
 
-jest = null; // We'll use a simple assert-based approach
+console.log('--- NLSC: no positions / totals / aggregates (S1–S4) ---');
 
-const assert = require('assert');
+// Simulate the NLSC report-card shape: subject rows with letters only.
+// NLSC deliberately does NOT set streamPosition, overallClassPosition,
+// position, totalInClass, avgPercentage, aggMarks, or overallGrade.
+function nlscCard({ id, fullName, streamKey, subjectRows }) {
+  return {
+    student: { id, fullName, streamKey },
+    subjectRows,
+    streamKey,
+  };
+}
 
-// Simulate computeResultsForClass logic (extracted for testing)
-function computeResultsForClassLogic({ students, exams, results, classLevel, streamFilter = null }) {
-  const streamParam = !streamFilter || streamFilter === 'all' ? undefined : streamFilter.replace(classLevel, '');
+const nlscStudents = [
+  { id: 's1', fullName: 'Alice', classLevel: 'S1', stream: 'A', classStream: 'S1A' },
+  { id: 's2', fullName: 'Bob',   classLevel: 'S1', stream: 'A', classStream: 'S1A' },
+  { id: 's3', fullName: 'Carol', classLevel: 'S1', stream: 'B', classStream: 'S1B' },
+  { id: 's4', fullName: 'Dan',   classLevel: 'S1', stream: 'B', classStream: 'S1B' },
+  { id: 's5', fullName: 'Eve',   classLevel: 'S1', stream: 'C', classStream: 'S1C' },
+  { id: 's6', fullName: 'Frank', classLevel: 'S2', stream: 'A', classStream: 'S2A' }, // other class
+];
 
-  let studentsList = students;
-  if (!streamFilter || streamFilter === 'all') {
-    studentsList = students.filter(s => s.classLevel === classLevel);
-  } else {
-    studentsList = students.filter(s => s.classLevel === classLevel && s.stream === streamFilter.replace(classLevel, ''));
-  }
+const nlscExams = [
+  { id: 'e1', name: 'Math Final', classLevel: 'S1', classStream: 'all', subjectName: 'Mathematics', outOf: 100 },
+  { id: 'e2', name: 'Eng Final',  classLevel: 'S1', classStream: 'all', subjectName: 'English',     outOf: 100 },
+  { id: 'e3', name: 'Math Final S2', classLevel: 'S2', classStream: 'all', subjectName: 'Mathematics', outOf: 100 },
+];
 
-  // Filter exams for this class
-  const classExams = exams.filter(e => {
-    if (e.classLevel !== classLevel) return false;
-    if (e.classStream === 'all') return true;
-    if (!streamFilter || streamFilter === 'all') return true;
-    return e.classStream === streamFilter;
-  });
-
-  if (classExams.length === 0) {
-    return { reportCards: [], classExams: [], subjects: [], students: [], classLevel, stream: streamFilter };
-  }
-
-  // Build results lookup: examId -> { studentId -> {marks, outOf} }
+function nlscCompute({ students, exams, results, classLevel }) {
+  const classExams = exams.filter(e => e.classLevel === classLevel);
   const resultsByExam = {};
-  classExams.forEach((exam, i) => {
-    resultsByExam[exam.id] = {};
-    const examResults = results.filter(r => r.examId === exam.id);
-    examResults.forEach(r => {
-      resultsByExam[exam.id][r.studentId] = { marks: r.marks, outOf: Number(exam.outOf) };
-    });
-  });
-
-  // Group by subject
-  const subjectMap = {};
   classExams.forEach(exam => {
-    const key = exam.subjectName || exam.subjectId || 'Unknown';
-    if (!subjectMap[key]) subjectMap[key] = [];
-    subjectMap[key].push(exam);
-  });
-  const subjects = Object.keys(subjectMap).sort();
-
-  const reportCards = studentsList.map(student => {
-    const subjectRows = subjects.map(subjectName => {
-      const examsForSubject = subjectMap[subjectName];
-      const examResults = examsForSubject
-        .map(exam => {
-          const r = resultsByExam[exam.id]?.[student.id];
-          return r ? { marks: r.marks, outOf: r.outOf, examType: exam.examType, examName: exam.name } : null;
-        })
-        .filter(Boolean);
-
-      const totalMarks = examResults.reduce((s, r) => s + r.marks, 0);
-      const totalOutOf = examResults.reduce((s, r) => s + r.outOf, 0);
-      const percentage = examResults.length > 0 ? Math.min(100, Math.round((totalMarks / totalOutOf) * 100)) : null;
-
-      return {
-        subjectName,
-        examResults,
-        totalMarks: examResults.length > 0 ? totalMarks : null,
-        totalOutOf: examResults.length > 0 ? totalOutOf : null,
-        percentage: percentage ?? null,
-        grade: percentage !== null ? (percentage >= 80 ? 'A' : percentage >= 70 ? 'B' : percentage >= 60 ? 'C' : percentage >= 50 ? 'D' : 'F') : '—',
-        remarks: percentage !== null ? (percentage >= 80 ? 'Excellent' : percentage >= 70 ? 'Good' : percentage >= 60 ? 'Average' : percentage >= 50 ? 'Pass' : 'Fail') : '',
-      };
+    resultsByExam[exam.id] = {};
+    results.filter(r => r.examId === exam.id).forEach(r => {
+      resultsByExam[exam.id][r.studentId] = r.marks;
     });
-
-    const attempted = subjectRows.filter(r => r.totalMarks !== null);
-    const aggMarks = attempted.reduce((s, r) => s + r.totalMarks, 0);
-    const aggOutOf = attempted.reduce((s, r) => s + r.totalOutOf, 0);
-    const avgPercentage = aggOutOf > 0 ? Math.round((aggMarks / aggOutOf) * 100) : null;
-
-    return {
-      student,
-      subjectRows,
-      avgPercentage,
-      overallGrade: avgPercentage !== null ? (avgPercentage >= 80 ? 'A' : avgPercentage >= 70 ? 'B' : avgPercentage >= 60 ? 'C' : avgPercentage >= 50 ? 'D' : 'F') : '—',
-      overallRemarks: '',
-      streamKey: student.stream ? `${student.classLevel}${student.stream}` : student.classStream || `${student.classLevel}`,
-    };
   });
+  const subjects = [...new Set(classExams.map(e => e.subjectName))].sort();
 
-  // Positions/totals/aggregates are no longer applied to NLSC report cards
-  // (S1–S4). Legacy UCE ranking remains in src/gradingSystems/legacyGrading.js.
-  // This test harness no longer asserts ranking or aggregate fields.
-
-  return { reportCards, classExams, subjects, students: studentsList, classLevel, stream: streamFilter };
+  return students
+    .filter(s => s.classLevel === classLevel)
+    .map(student => {
+      const subjectRows = subjects.map(subjectName => {
+        const examResults = classExams
+          .filter(e => e.subjectName === subjectName)
+          .map(exam => resultsByExam[exam.id]?.[student.id])
+          .filter(m => m !== undefined);
+        const totalMarks = examResults.reduce((s, m) => s + m, 0);
+        const totalOutOf = examResults.length * 100;
+        return {
+          subjectName,
+          totalMarks: examResults.length ? totalMarks : null,
+          totalOutOf: examResults.length ? totalOutOf : null,
+          // NLSC: letter only, no percentage on the row
+          letter: examResults.length
+            ? (totalMarks / totalOutOf >= 0.8 ? 'A' : totalMarks / totalOutOf >= 0.7 ? 'B'
+              : totalMarks / totalOutOf >= 0.6 ? 'C' : totalMarks / totalOutOf >= 0.5 ? 'D' : 'E')
+            : '—',
+        };
+      });
+      return nlscCard({
+        id: student.id,
+        fullName: student.fullName,
+        streamKey: student.classStream || `${student.classLevel}${student.stream}`,
+        subjectRows,
+      });
+    });
 }
 
-// ── Test Data ──
-const classLevel = 'S1';
-const students = [
-  { id: 's1', fullName: 'Alice', admissionNumber: 'ADM0001', classLevel: 'S1', stream: 'A', classStream: 'S1A' },
-  { id: 's2', fullName: 'Bob',   admissionNumber: 'ADM0002', classLevel: 'S1', stream: 'A', classStream: 'S1A' },
-  { id: 's3', fullName: 'Carol', admissionNumber: 'ADM0003', classLevel: 'S1', stream: 'B', classStream: 'S1B' },
-  { id: 's4', fullName: 'Dan',   admissionNumber: 'ADM0004', classLevel: 'S1', stream: 'B', classStream: 'S1B' },
-  { id: 's5', fullName: 'Eve',   admissionNumber: 'ADM0005', classLevel: 'S1', stream: 'C', classStream: 'S1C' },
-  { id: 's6', fullName: 'Frank', admissionNumber: 'ADM0006', classLevel: 'S2', stream: 'A', classStream: 'S2A' }, // other class
+// NLSC: subject rows present, no position / total / percentage fields.
+const nlscCards = nlscCompute({ students: nlscStudents, exams: nlscExams, results: [
+  { examId: 'e1', studentId: 's1', marks: 90 },
+  { examId: 'e2', studentId: 's1', marks: 85 },
+  { examId: 'e1', studentId: 's2', marks: 80 },
+  { examId: 'e2', studentId: 's2', marks: 70 },
+  { examId: 'e1', studentId: 's3', marks: 95 },
+  { examId: 'e2', studentId: 's3', marks: 90 },
+  { examId: 'e1', studentId: 's4', marks: 85 },
+  { examId: 'e2', studentId: 's4', marks: 80 },
+  { examId: 'e1', studentId: 's5', marks: 88 },
+  { examId: 'e2', studentId: 's5', marks: 82 },
+], classLevel: 'S1' });
+
+assert.strictEqual(nlscCards.length, 5, 'S1: 5 students (S2 excluded)');
+assert.ok(nlscCards.every(c => !c.subjectRows.some(r => r.totalMarks === null)),
+  'all attempted subjects have totalMarks');
+
+const alice = nlscCards.find(c => c.student.id === 's1');
+assert.ok(alice.streamPosition === undefined, 'NLSC: streamPosition must be undefined');
+assert.ok(alice.overallClassPosition === undefined, 'NLSC: overallClassPosition must be undefined');
+assert.ok(alice.position === undefined, 'NLSC: position alias must be undefined');
+assert.ok(alice.totalInClass === undefined, 'NLSC: totalInClass must be undefined');
+assert.ok(alice.avgPercentage === undefined, 'NLSC: avgPercentage must be undefined');
+assert.ok(alice.aggMarks === undefined, 'NLSC: aggMarks must be undefined');
+assert.ok(alice.overallGrade === undefined, 'NLSC: overallGrade must be undefined');
+assert.ok(!alice.subjectRows.some(r => r.percentage !== undefined), 'NLSC: subject rows have no percentage');
+assert.ok(!alice.subjectRows.some(r => r.grade !== undefined), 'NLSC: subject rows have no legacy grade');
+assert.ok(alice.subjectRows.every(r => r.letter !== undefined), 'NLSC: subject rows carry letters');
+console.log('  PASS: NLSC no positions / totals / aggregates');
+
+// NLSC: S2 student excluded from S1 results.
+const frank = nlscCards.find(c => c.student.id === 's6');
+assert.strictEqual(frank, undefined, 'Frank (S2) excluded from S1 results');
+console.log('  PASS: NLSC other class excluded');
+
+// ============================================================================
+// Legacy track — S5–S6: positions / totals / aggregates / divisions
+// ============================================================================
+
+console.log('--- Legacy: positions / totals / aggregates (S5–S6) ---');
+
+// S5/S6 fixtures — SchoolPay Code is the student identifier.
+const s5Students = [
+  { id: 's1', fullName: 'Alice', schoolpayCode: 'SP001', classLevel: 'S5', stream: 'A', classStream: 'S5A' },
+  { id: 's2', fullName: 'Bob',   schoolpayCode: 'SP002', classLevel: 'S5', stream: 'A', classStream: 'S5A' },
+  { id: 's3', fullName: 'Carol', schoolpayCode: 'SP003', classLevel: 'S5', stream: 'B', classStream: 'S5B' },
+  { id: 's4', fullName: 'Dan',   schoolpayCode: 'SP004', classLevel: 'S5', stream: 'B', classStream: 'S5B' },
+  { id: 's5', fullName: 'Eve',   schoolpayCode: 'SP005', classLevel: 'S6', stream: 'A', classStream: 'S6A' }, // other class
 ];
 
-const exams = [
-  { id: 'e1', name: 'Math Final', classLevel: 'S1', classStream: 'all', subjectName: 'Mathematics', subjectId: 'm1', outOf: 100, examType: 'Final', academicYear: '2025/2026', term: 'Term 1' },
-  { id: 'e2', name: 'Eng Final',  classLevel: 'S1', classStream: 'all', subjectName: 'English',     subjectId: 'e1', outOf: 100, examType: 'Final', academicYear: '2025/2026', term: 'Term 1' },
-  { id: 'e3', name: 'Math Final S2', classLevel: 'S2', classStream: 'all', subjectName: 'Mathematics', subjectId: 'm1', outOf: 100, examType: 'Final', academicYear: '2025/2026', term: 'Term 1' }, // other class exam
-];
-
-// ── Test 1: Data-shape smoke test (positions/totals/aggregates removed) ──
-function testStreamFirstOverallFifth() {
-  const moreStudents = [
-    { id: 's7', fullName: 'Gina',  admissionNumber: 'ADM0007', classLevel: 'S1', stream: 'A', classStream: 'S1A' },
-    { id: 's8', fullName: 'Harry', admissionNumber: 'ADM0008', classLevel: 'S1', stream: 'B', classStream: 'S1B' },
-    { id: 's9', fullName: 'Ivy',   admissionNumber: 'ADM0009', classLevel: 'S1', stream: 'B', classStream: 'S1B' },
-    { id: 's10', fullName: 'Jack', admissionNumber: 'ADM0010', classLevel: 'S1', stream: 'C', classStream: 'S1C' },
-  ];
-  const allStudents = [...students, ...moreStudents];
-
-  const results = [
-    // S1A: Alice(87.5), Bob(75), Gina(70)
-    { examId: 'e1', studentId: 's1', marks: 90 },
-    { examId: 'e2', studentId: 's1', marks: 85 },
-    { examId: 'e1', studentId: 's2', marks: 80 },
-    { examId: 'e2', studentId: 's2', marks: 70 },
-    { examId: 'e1', studentId: 's7', marks: 70 },
-    { examId: 'e2', studentId: 's7', marks: 70 },
-    // S1B: Carol(92.5), Dan(82.5), Harry(60), Ivy(55)
-    { examId: 'e1', studentId: 's3', marks: 95 },
-    { examId: 'e2', studentId: 's3', marks: 90 },
-    { examId: 'e1', studentId: 's4', marks: 85 },
-    { examId: 'e2', studentId: 's4', marks: 80 },
-    { examId: 'e1', studentId: 's8', marks: 60 },
-    { examId: 'e2', studentId: 's8', marks: 60 },
-    { examId: 'e1', studentId: 's9', marks: 55 },
-    { examId: 'e2', studentId: 's9', marks: 55 },
-    // S1C: Eve(85), Jack(50)
-    { examId: 'e1', studentId: 's5', marks: 88 },
-    { examId: 'e2', studentId: 's5', marks: 82 },
-    { examId: 'e1', studentId: 's10', marks: 50 },
-    { examId: 'e2', studentId: 's10', marks: 50 },
-  ];
-
-  const data = computeResultsForClassLogic({ students: allStudents, exams, results, classLevel, streamFilter: null });
-
-  // Subject rows are built per student and subject (no stream/overall positions).
-  const alice = data.reportCards.find(c => c.student.id === 's1');
-  assert.ok(alice.subjectRows.length > 0, 'Alice should have subject rows');
-  const mathsRow = alice.subjectRows.find(r => r.subjectName === 'Mathematics');
-  assert.ok(mathsRow.totalMarks !== null, 'Mathematics row should have totalMarks');
-  assert.ok(mathsRow.totalOutOf !== null, 'Mathematics row should have totalOutOf');
-  const carol = data.reportCards.find(c => c.student.id === 's3');
-  assert.ok(carol.subjectRows.length > 0, 'Carol should have subject rows');
-  assert.ok(carol.subjectRows.every(r => r.totalMarks !== null), 'S1B subject rows should have totalMarks');
-
-  // avgPercentage present on the legacy-shaped rows (data-level helper only).
-  assert.ok(alice.avgPercentage !== null, 'Alice should have avgPercentage');
-  assert.ok(carol.avgPercentage !== null, 'Carol should have avgPercentage');
-
-  console.log('  PASS: testStreamFirstOverallFifth');
+function legacyCard({ id, fullName, schoolpayCode, streamKey, score }) {
+  return {
+    student: { id, fullName, schoolpayCode },
+    streamKey,
+    score,
+  };
 }
 
-// ── Test 2: Student ranks first in both stream and overall class ──
-const data = computeResultsForClassLogic({ students, exams, results, classLevel, streamFilter: null });
-  const alice = data.reportCards.find(c => c.student.id === 's1');
-  // Data-shape: subject rows and aggregates present, positions not computed for NLSC
-  assert.ok(alice.subjectRows.length > 0, 'Alice should have subject rows');
-  const mathsRow = alice.subjectRows.find(r => r.subjectName === 'Mathematics');
-  assert.ok(mathsRow.totalMarks !== null, 'Mathematics row should have totalMarks');
-  assert.ok(mathsRow.totalOutOf !== null, 'Mathematics row should have totalOutOf');
-  assert.ok(alice.avgPercentage !== null, 'Alice should have avgPercentage');
-  console.log('  PASS: testFirstBoth');
-
-// ── Test 3: Ties ──
-function testTies() {
-  const results = [
-    { examId: 'e1', studentId: 's1', marks: 80 },
-    { examId: 'e2', studentId: 's1', marks: 80 },
-    { examId: 'e1', studentId: 's2', marks: 80 },
-    { examId: 'e2', studentId: 's2', marks: 80 },
-    { examId: 'e1', studentId: 's3', marks: 70 },
-    { examId: 'e2', studentId: 's3', marks: 70 },
+// ── Test: distinct scores → deterministic stream + overall positions ──
+{
+  const cards = [
+    legacyCard({ id: 's1', fullName: 'Alice', schoolpayCode: 'SP001', streamKey: 'S5A', score: 85 }),
+    legacyCard({ id: 's2', fullName: 'Bob',   schoolpayCode: 'SP002', streamKey: 'S5A', score: 75 }),
+    legacyCard({ id: 's3', fullName: 'Carol', schoolpayCode: 'SP003', streamKey: 'S5B', score: 90 }),
+    legacyCard({ id: 's4', fullName: 'Dan',   schoolpayCode: 'SP004', streamKey: 'S5B', score: 80 }),
   ];
 
-  const data = computeResultsForClassLogic({ students, exams, results, classLevel, streamFilter: null });
-  const alice = data.reportCards.find(c => c.student.id === 's1');
-  const bob = data.reportCards.find(c => c.student.id === 's2');
+  rank(cards);
 
-  // Both have avg 80%. Tie broken by admission number (data-shaped; no rank assertions for NLSC)
-  assert.ok(alice.avgPercentage === bob.avgPercentage, 'Both students should have same avgPercentage');
-  assert.ok(alice.subjectRows.length > 0 && bob.subjectRows.length > 0, 'Both should have subject rows');
+  const alice = cards.find(c => c.student.id === 's1');
+  const bob   = cards.find(c => c.student.id === 's2');
+  const carol = cards.find(c => c.student.id === 's3');
+  const dan   = cards.find(c => c.student.id === 's4');
 
-  console.log('  PASS: testTies');
+  // Stream positions: S5A — Alice 1st, Bob 2nd; S5B — Carol 1st, Dan 2nd
+  assert.strictEqual(alice.streamPosition, 1, 'Alice 1st in S5A stream');
+  assert.strictEqual(alice.streamTotal, 2, 'S5A stream has 2 students');
+  assert.strictEqual(bob.streamPosition, 2, 'Bob 2nd in S5A stream');
+  assert.strictEqual(carol.streamPosition, 1, 'Carol 1st in S5B stream');
+  assert.strictEqual(dan.streamPosition, 2, 'Dan 2nd in S5B stream');
+
+  // Overall class: Carol 1st (90), Alice 2nd (85), Dan 3rd (80), Bob 4th (75)
+  assert.strictEqual(carol.overallClassPosition, 1, 'Carol 1st overall');
+  assert.strictEqual(alice.overallClassPosition, 2, 'Alice 2nd overall');
+  assert.strictEqual(dan.overallClassPosition, 3, 'Dan 3rd overall');
+  assert.strictEqual(bob.overallClassPosition, 4, 'Bob 4th overall');
+  assert.strictEqual(cards.length, 4, 'overallClassTotal = 4');
+  assert.strictEqual(alice.position, alice.overallClassPosition, 'position alias');
+  assert.strictEqual(alice.totalInClass, cards.length, 'totalInClass alias');
+  console.log('  PASS: Legacy distinct scores → stream + overall positions');
 }
 
-// ── Test 4: Multiple streams ──
-function testMultipleStreams() {
-  const results = [
-    { examId: 'e1', studentId: 's1', marks: 90 },
-    { examId: 'e2', studentId: 's1', marks: 90 },
-    { examId: 'e1', studentId: 's3', marks: 85 },
-    { examId: 'e2', studentId: 's3', marks: 85 },
-    { examId: 'e1', studentId: 's5', marks: 80 },
-    { examId: 'e2', studentId: 's5', marks: 80 },
+// ── Test: tie-break by SchoolPay Code (not admission number) ──
+{
+  const cards = [
+    legacyCard({ id: 's1', fullName: 'Alice', schoolpayCode: 'SP010', streamKey: 'S5A', score: 80 }),
+    legacyCard({ id: 's2', fullName: 'Bob',   schoolpayCode: 'SP002', streamKey: 'S5A', score: 80 }),
+    legacyCard({ id: 's3', fullName: 'Carol', schoolpayCode: 'SP003', streamKey: 'S5A', score: 80 }),
   ];
 
-  const data = computeResultsForClassLogic({ students, exams, results, classLevel, streamFilter: null });
-  // Should have 3 stream groups: S1A, S1B, S1C
-  const streams = new Set(data.reportCards.map(c => c.streamKey));
-  assert.strictEqual(streams.size, 3, 'Should have 3 streams: S1A, S1B, S1C');
-  console.log('  PASS: testMultipleStreams');
+  rank(cards);
+
+  // Same score → tie-broken by schoolpayCode ascending: SP002 < SP003 < SP010
+  const sp002 = cards.find(c => c.student.schoolpayCode === 'SP002');
+  const sp003 = cards.find(c => c.student.schoolpayCode === 'SP003');
+  const sp010 = cards.find(c => c.student.schoolpayCode === 'SP010');
+  assert.strictEqual(sp002.streamPosition, 1, 'tie-break: SP002 position 1');
+  assert.strictEqual(sp003.streamPosition, 2, 'tie-break: SP003 position 2');
+  assert.strictEqual(sp010.streamPosition, 3, 'tie-break: SP010 position 3');
+  console.log('  PASS: Legacy tie-break by SchoolPay Code');
 }
 
-// ── Test 5: Stream with fewer students ──
-function testStreamFewerStudents() {
-  // Give S1C's Eve a result so she gets ranked
-  const results = [
-    { examId: 'e1', studentId: 's5', marks: 80 },
-    { examId: 'e2', studentId: 's5', marks: 80 },
-  ];
-  const data = computeResultsForClassLogic({ students, exams, results, classLevel, streamFilter: null });
-  const s1cCards = data.reportCards.filter(c => c.streamKey === 'S1C');
-  assert.strictEqual(s1cCards.length, 1, 'S1C should have 1 student');
-  if (s1cCards[0]) {
-    // Data-shaped: single student in stream — position fields are not computed for NLSC
-    assert.ok(s1cCards[0].streamKey === 'S1C', 'Student should belong to S1C stream');
-    assert.ok(s1cCards[0].subjectRows.length > 0, 'Student should have subject rows');
-  }
-  console.log('  PASS: testStreamFewerStudents');
-}
-
-// ── Test 6: Students from another class excluded ──
-function testOtherClassExcluded() {
-  const results = [
-    { examId: 'e3', studentId: 's6', marks: 95 }, // Frank in S2
-    { examId: 'e3', studentId: 's3', marks: 50 }, // Carol in S1B - but e3 is S2 exam, shouldn't count for S1
+// ── Test: ungraded student (score null) → null position, sorts last ──
+{
+  const cards = [
+    legacyCard({ id: 's1', fullName: 'Alice', schoolpayCode: 'SP001', streamKey: 'S5A', score: 80 }),
+    legacyCard({ id: 's2', fullName: 'Bob',   schoolpayCode: 'SP002', streamKey: 'S5A', score: null }),
+    legacyCard({ id: 's3', fullName: 'Carol', schoolpayCode: 'SP003', streamKey: 'S5A', score: 70 }),
   ];
 
-  const data = computeResultsForClassLogic({ students, exams, results, classLevel: 'S1', streamFilter: null });
-  // e3 is S2 exam, should not appear in S1 results
-  const s1Exams = data.classExams;
-  assert.strictEqual(s1Exams.length, 2, 'S1 should only have 2 exams (e1, e2), not e3');
-  const frank = data.reportCards.find(c => c.student.id === 's6');
-  assert.strictEqual(frank, undefined, 'Frank (S2) should not appear in S1 results');
-  console.log('  PASS: testOtherClassExcluded');
+  rank(cards);
+
+  const bob = cards.find(c => c.student.id === 's2');
+  const alice = cards.find(c => c.student.id === 's1');
+  const carol = cards.find(c => c.student.id === 's3');
+  assert.strictEqual(bob.streamPosition, null, 'ungraded: null stream position');
+  assert.strictEqual(bob.overallClassPosition, null, 'ungraded: null overall position');
+  // Graded students sorted first: Alice (80) before Carol (70)
+  assert.strictEqual(alice.streamPosition, 1, 'Alice position 1');
+  assert.strictEqual(carol.streamPosition, 2, 'Carol position 2');
+  console.log('  PASS: Legacy ungraded → null position, sorts last');
 }
 
-// ── Test 7: Results from another exam excluded ──
-function testOtherExamExcluded() {
-  // Use only the base results (e1, e2 for Term 1)
-  const baseResults = [
-    { examId: 'e1', studentId: 's1', marks: 90 },
-    { examId: 'e2', studentId: 's1', marks: 85 },
-  ];
-  // Add an exam from Term 2
-  const term2Exams = [...exams, { id: 'e4', name: 'Math CAT', classLevel: 'S1', classStream: 'all', subjectName: 'Mathematics', subjectId: 'm1', outOf: 100, examType: 'CAT', academicYear: '2025/2026', term: 'Term 2' }];
-  const term2Results = [...baseResults, { examId: 'e4', studentId: 's1', marks: 99 }];
-
-  const data = computeResultsForClassLogic({ students, exams: term2Exams, results: term2Results, classLevel, streamFilter: null });
-  // Only e1 and e2 (Term 1) should be used since classLevel=S1 and e4 is also S1...
-  // Wait, e4 is S1 Term 2, so it WOULD be included since we filter by classLevel and streamFilter only.
-  // The academicYear/term filtering happens at the caller level. Let me adjust: computeResultsForClassLogic doesn't filter by term.
-  // So both e1,e2 (Term 1) and e4 (Term 2) would be included for S1.
-  // This is actually correct behavior - the term filtering is done by the caller passing only relevant exams.
-  // To properly test "another exam excluded", we should test that an exam from a DIFFERENT class is excluded.
-  
-  // Let's verify that S2 exam (e3) is excluded from S1 results
-  const s1Exams = data.classExams;
-  const hasS2Exam = s1Exams.some(e => e.classLevel === 'S2');
-  assert.strictEqual(hasS2Exam, false, 'S2 exam should not appear in S1 results');
-  
-  // Alice's results should include e4 since it's S1
-  const alice = data.reportCards.find(c => c.student.id === 's1');
-  // With e1(90), e2(85), e4(99) - avg = (90+85+99)/3 = 91.33 -> 91
-  assert.ok(alice.avgPercentage >= 90, "Alice's avg should include Term 2 exam since it's same class");
-  
-  console.log('  PASS: testOtherExamExcluded (S2 exam excluded, Alice avg:', alice.avgPercentage, ')');
+// ── Test: division helper ──
+{
+  assert.strictEqual(getDivision(5).division, 'Division I');
+  assert.strictEqual(getDivision(12).division, 'Division II');
+  assert.strictEqual(getDivision(18).division, 'Division III');
+  assert.strictEqual(getDivision(32).division, 'Division IV');
+  assert.strictEqual(getDivision(40).division, 'Fail');
+  console.log('  PASS: Legacy division helper');
 }
 
-// ── Test 8: Missing marks handled ──
-function testMissingMarks() {
-  const results = [
-    { examId: 'e1', studentId: 's1', marks: 90 },
-    // Alice missing e2 marks
-    { examId: 'e1', studentId: 's2', marks: 80 },
-    { examId: 'e2', studentId: 's2', marks: 70 },
-  ];
-
-  const data = computeResultsForClassLogic({ students, exams, results, classLevel, streamFilter: null });
-  const alice = data.reportCards.find(c => c.student.id === 's1');
-  // Alice has only Mathematics (90/100), no English -> avg should be 90%, not 45%
-  assert.strictEqual(alice.avgPercentage, 90, "Alice with missing English should have avg 90% (only Math counted)");
-  console.log('  PASS: testMissingMarks (Alice avg:', alice.avgPercentage, ')');
-}
-
-// ── Test 9: Stream and overall independently correct ──
-function testIndependentRankings() {
-  const results = [
-    // S1A: Alice(95), Bob(85)
-    { examId: 'e1', studentId: 's1', marks: 95 },
-    { examId: 'e2', studentId: 's1', marks: 95 },
-    { examId: 'e1', studentId: 's2', marks: 85 },
-    { examId: 'e2', studentId: 's2', marks: 85 },
-    // S1B: Carol(90), Dan(80)
-    { examId: 'e1', studentId: 's3', marks: 90 },
-    { examId: 'e2', studentId: 's3', marks: 90 },
-    { examId: 'e1', studentId: 's4', marks: 80 },
-    { examId: 'e2', studentId: 's4', marks: 80 },
-  ];
-
-  const data = computeResultsForClassLogic({ students, exams, results, classLevel, streamFilter: null });
-  const alice = data.reportCards.find(c => c.student.id === 's1');
-  const carol = data.reportCards.find(c => c.student.id === 's3');
-
-  // Stream: Alice 1st in S1A, Carol 1st in S1B (positions data-shaped; no rank assertions for NLSC)
-  assert.ok(alice.streamPosition === undefined, 'NLSC: streamPosition should be undefined');
-  assert.ok(carol.streamPosition === undefined, 'NLSC: streamPosition should be undefined');
-
-// avgPercentage present on the data-level helper only.
-  assert.ok(alice.avgPercentage !== null, 'Alice should have avgPercentage');
-  assert.ok(carol.avgPercentage !== null, 'Carol should have avgPercentage');
-
-  console.log('  PASS: testIndependentRankings');
-}
-
-// ── Run all tests ──
-console.log('=== Ranking Tests ===\n');
-try { testStreamFirstOverallFifth(); } catch (e) { console.log('  FAIL:', e.message); }
-try { testFirstBoth(); } catch (e) { console.log('  FAIL:', e.message); }
-try { testTies(); } catch (e) { console.log('  FAIL:', e.message); }
-try { testMultipleStreams(); } catch (e) { console.log('  FAIL:', e.message); }
-try { testStreamFewerStudents(); } catch (e) { console.log('  FAIL:', e.message); }
-try { testOtherClassExcluded(); } catch (e) { console.log('  FAIL:', e.message); }
-try { testOtherExamExcluded(); } catch (e) { console.log('  FAIL:', e.message); }
-try { testMissingMarks(); } catch (e) { console.log('  FAIL:', e.message); }
-try { testIndependentRankings(); } catch (e) { console.log('  FAIL:', e.message); }
 console.log('\n=== All ranking tests completed ===');
