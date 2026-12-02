@@ -110,6 +110,7 @@ export const DEFAULT_EXAM_WEIGHT = 0.8;
  * VERIFY WITH UNEB before printing real report cards.
  */
 export const DEFAULT_GRADING_SETTINGS = {
+  version:         1,
   caWeight:        DEFAULT_CA_WEIGHT,
   examWeight:      DEFAULT_EXAM_WEIGHT,
   certificateRule: DEFAULT_CERTIFICATE_RULE,

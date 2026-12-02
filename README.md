@@ -2,7 +2,7 @@
 
 Enter marks, get reports.
 
-A desktop app for Ugandan secondary schools (S1–S6) that turns exam and CA marks
+A web-based system for Ugandan secondary schools (S1–S6) that turns exam and CA marks
 into report cards, broadsheets, and fee statements — supporting both the legacy
 UCE grading and the new UNEB competence-based (NLSC) model at the same time.
 
@@ -15,6 +15,14 @@ UCE grading and the new UNEB competence-based (NLSC) model at the same time.
 
 Everything else (students, attendance, staff, payroll, expenses) exists to
 support that loop.
+
+## Deployment
+
+Alama is deployed as a progressive web application (PWA). Teachers, bursars,
+and admins access it via https://your-school.alama.app. Multi-tenant deployment
+is supported — each school has its own Firebase project and domain. No desktop
+installation is required; the app works in any modern browser (Chrome, Firefox,
+Safari, Edge) and can be installed as a PWA on desktop and mobile devices.
 
 ## Two grading models, side by side
 

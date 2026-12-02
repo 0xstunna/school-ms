@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext.jsx';
-import { isSetupComplete, getConfig } from './db/configService.js';
+import { SchoolProvider } from './contexts/SchoolContext.jsx';
 import RoleGuard from './guards/RoleGuard.jsx';
 import { isEnabled } from './utils/featureFlags.js';
 import AppLayout from './components/layout/AppLayout.jsx';
@@ -37,6 +37,9 @@ const AppRoutes = ({ setupDone, schoolName, onSetupComplete }) => {
   if (!setupDone) return <SetupWizard onComplete={onSetupComplete} />;
   if (!user) return <Login schoolName={schoolName} />;
 
+  // Helper: gating NLSC features. If nlscGrading is off, redirect to dashboard.
+  const nlscGate = () => isEnabled('nlscGrading') || <Navigate to="/" replace />;
+
   return (
     <Routes>
       <Route path="/" element={<AppLayout schoolName={schoolName} />}>
@@ -58,7 +61,18 @@ const AppRoutes = ({ setupDone, schoolName, onSetupComplete }) => {
         <Route path="users" element={<FeatureRoute feature="userAccounts"><RoleGuard roles={['admin']}><UserManagement /></RoleGuard></FeatureRoute>} />
         <Route path="settings" element={<FeatureRoute feature="settings"><RoleGuard roles={['admin']}><Settings /></RoleGuard></FeatureRoute>} />
         <Route path="subjects" element={<FeatureRoute feature="subjects"><RoleGuard roles={['admin']}><Subjects /></RoleGuard></FeatureRoute>} />
-        <Route path="project-work" element={<FeatureRoute feature="projectWork"><RoleGuard roles={['admin','teacher']}><ProjectWork /></RoleGuard></FeatureRoute>} />
+
+        {/* NLSC-gated route: project work only visible when NLSC grading is enabled */}
+        <Route
+          path="project-work"
+          render={() =>
+            isEnabled('nlscGrading') ? (
+              <RoleGuard roles={['admin','teacher']}><ProjectWork /></RoleGuard>
+            ) : (
+              <Navigate to="/" replace />
+            )
+          }
+        />
 
         {/* Catch-all */}
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -118,15 +132,17 @@ const App = () => {
   }
 
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <AppRoutes
-          setupDone={setupDone}
-          schoolName={schoolName}
-          onSetupComplete={handleSetupComplete}
-        />
-      </AuthProvider>
-    </BrowserRouter>
+    <SchoolProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <AppRoutes
+            setupDone={setupDone}
+            schoolName={schoolName}
+            onSetupComplete={handleSetupComplete}
+          />
+        </AuthProvider>
+      </BrowserRouter>
+    </SchoolProvider>
   );
 };
 

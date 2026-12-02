@@ -2,12 +2,11 @@
   "name": "alama",
   "version": "1.0.0",
   "description": "Offline-first Alama School Management System for Secondary Schools",
-  "main": "electron/main.js",
+  "main": "src/main.jsx",
   "scripts": {
-    "dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && cross-env NODE_ENV=development electron .\"",
+    "dev": "vite dev",
     "build": "vite build",
     "test": "node src/services/__tests__/grading.test.js && node src/services/__tests__/ranking.test.js && node src/services/__tests__/marksEntry.test.js && node src/services/__tests__/studentsWithoutCode.test.js",
-    "electron:build": "vite build && electron-builder",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -22,33 +21,30 @@
     "autoprefixer": "^10.4.17",
     "concurrently": "^8.2.2",
     "cross-env": "^7.0.3",
-    "electron": "^28.2.0",
-    "electron-builder": "^24.9.1",
     "postcss": "^8.4.35",
     "tailwindcss": "^3.4.1",
     "vite": "^5.0.12",
     "wait-on": "^7.2.0"
   },
   "build": {
-    "appId": "com.alama.desktop",
+    "appId": "com.alama.web",
     "productName": "Alama",
     "directories": {
       "output": "release"
     },
     "files": [
       "dist/**/*",
-      "electron/**/*",
       "node_modules/**/*",
       "public/**/*"
     ],
     "win": {
-      "target": "nsis"
+      "target": "hosting"
     },
     "mac": {
-      "target": "dmg"
+      "target": "hosting"
     },
     "linux": {
-      "target": "AppImage"
+      "target": "hosting"
     }
   }
 }

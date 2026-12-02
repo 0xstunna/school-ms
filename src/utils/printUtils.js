@@ -64,7 +64,9 @@ const gradeColor = (g) => LETTER_COLOR[g && g[0]] || '#475569';
  */
 const logoMarkup = (url) => {
   if (!url) return '';
-  return `<img src="${url}" alt="school logo" style="max-height:60px;width:auto;object-fit:contain;display:block;" onerror="this.style.display='none';" />`;
+  // Centered logo: image with fixed max-height, auto width, centered via margin.
+  // onerror hides the image silently so a bad URL never shifts the layout.
+  return `<div style="text-align:center;margin:12px 0;"><img src="${url}" alt="school logo" style="max-height:60px;width:auto;object-fit:contain;display:inline-block;" onerror="this.style.display='none';" /></div>`;
 };
 
 const isNlscCard = (card) =>
@@ -91,6 +93,17 @@ function renderLegacyCardHtml(cardData, schoolInfo, termInfo) {
   const schoolMotto   = schoolInfo.motto   || '';
   const logoHtml      = logoMarkup(schoolInfo.logoUrl);
 
+  // Header HTML: centred logo, school name/motto, term info
+  const headerHtml = `
+    <div class="header" style="display:flex; flex-direction:column; align-items:center; gap:8px; border-bottom:3px solid #1e3a5f; padding-bottom:12px; margin-bottom:16px;">
+      ${logoHtml}
+      <div style="text-align:center; width:100%;">
+        <h1 style="font-size:20px;font-weight:700;color:#1e3a5f;margin:0;">${schoolName}</h1>
+        ${schoolMotto ? `<div style="font-style:italic;color:#64748b;font-size:11px;margin-top:2px;">${schoolMotto}</div>` : ''}
+      </div>
+      <div style="font-size:11px;color:#64748b;">${termInfo.term || ''} &nbsp;|&nbsp; ${termInfo.academicYear || ''}</div>
+    </div>`;
+
   const subjectRowsHtml = subjectRows.map((row) => {
     const examCols = row.examResults.map(
       (r) => `<td style="text-align:center;padding:5px 8px;">${r.marks}/${r.outOf}<br/><small style="color:#64748b;">${r.examType}</small></td>`
@@ -111,18 +124,7 @@ function renderLegacyCardHtml(cardData, schoolInfo, termInfo) {
 
   return `
     <div class="page card-page" style="break-after: page;">
-      <div class="header">
-        ${logoHtml}
-        <div class="header-text">
-          <h1>${schoolName}</h1>
-          ${schoolAddress ? `<div class="subtitle">${schoolAddress}</div>` : ''}
-          ${schoolMotto   ? `<div class="subtitle" style="font-style:italic;">${schoolMotto}</div>` : ''}
-        </div>
-        <div style="text-align:right;">
-          <div style="font-size:16px;font-weight:700;color:#1e3a5f;">STUDENT REPORT CARD</div>
-          <div class="subtitle">${termInfo.term || ''} &nbsp;|&nbsp; ${termInfo.academicYear || ''}</div>
-        </div>
-      </div>
+      ${headerHtml}
 
       <div class="badge-row">
         <div class="badge"><strong>Name:</strong> ${student.fullName}</div>
@@ -181,6 +183,13 @@ function renderLegacyCardHtml(cardData, schoolInfo, termInfo) {
       <div style="margin-top:18px;font-size:10px;color:#94a3b8;text-align:center;">
         Generated on ${new Date().toLocaleDateString('en-UG', { year:'numeric', month:'long', day:'numeric' })}
         &nbsp;·&nbsp; ${schoolName}
+      </div>
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid #e2e8f0;text-align:center;">
+        <div style="font-size:10px;color:#64748b;">Verify by scanning</div>
+        <div style="width:80px;height:80px;margin:8px auto;background:#f1f5f9;border:2px solid #cbd5e1;border-radius:6px;display:flex;align-items:center;justify-content:center;">
+          <span style="color:#94a3b8;font-size:11px;">QR</span>
+        </div>
+        <div style="font-size:10px;color:#64748b;">Code for student details</div>
       </div>
     </div>`;
 }
@@ -244,20 +253,19 @@ function renderNlscCardHtml(cardData, schoolInfo, termInfo) {
   const cert = certificateEligible ? 'YES' : 'NO';
   const certColor = certificateEligible ? '#15803d' : '#dc2626';
 
+  const headerHtml = `
+    <div class="header" style="display:flex; flex-direction:column; align-items:center; gap:8px; border-bottom:3px solid #1e3a5f; padding-bottom:12px; margin-bottom:16px;">
+      ${logoHtml}
+      <div style="text-align:center; width:100%;">
+        <h1 style="font-size:20px;font-weight:700;color:#1e3a5f;margin:0;">${schoolName}</h1>
+        ${schoolMotto ? `<div style="font-style:italic;color:#64748b;font-size:11px;margin-top:2px;">${schoolMotto}</div>` : ''}
+      </div>
+      <div style="font-size:11px;color:#64748b;">${termInfo.term || ''} &nbsp;|&nbsp; ${termInfo.academicYear || ''}</div>
+    </div>`;
+
   return `
     <div class="page card-page" style="break-after: page;">
-      <div class="header">
-        ${logoHtml}
-        <div class="header-text">
-          <h1>${schoolName}</h1>
-          ${schoolAddress ? `<div class="subtitle">${schoolAddress}</div>` : ''}
-          ${schoolMotto   ? `<div class="subtitle" style="font-style:italic;">${schoolMotto}</div>` : ''}
-        </div>
-        <div style="text-align:right;">
-          <div style="font-size:16px;font-weight:700;color:#1e3a5f;">STUDENT REPORT CARD — NLSC</div>
-          <div class="subtitle">${termInfo.term || ''} &nbsp;|&nbsp; ${termInfo.academicYear || ''}</div>
-        </div>
-      </div>
+      ${headerHtml}
 
       <div class="badge-row">
         <div class="badge"><strong>Name:</strong> ${student.fullName}</div>
@@ -306,6 +314,13 @@ function renderNlscCardHtml(cardData, schoolInfo, termInfo) {
       <div style="margin-top:18px;font-size:10px;color:#94a3b8;text-align:center;">
         Generated on ${new Date().toLocaleDateString('en-UG', { year:'numeric', month:'long', day:'numeric' })}
         &nbsp;·&nbsp; ${schoolName}
+      </div>
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid #e2e8f0;text-align:center;">
+        <div style="font-size:10px;color:#64748b;">Verify by scanning</div>
+        <div style="width:80px;height:80px;margin:8px auto;background:#f1f5f9;border:2px solid #cbd5e1;border-radius:6px;display:flex;align-items:center;justify-content:center;">
+          <span style="color:#94a3b8;font-size:11px;">QR</span>
+        </div>
+        <div style="font-size:10px;color:#64748b;">Code for student details</div>
       </div>
     </div>`;
 }
@@ -527,6 +542,11 @@ export const printBroadsheet = (broadsheetData, schoolInfo = {}, termInfo = {}) 
     + '<tbody>' + rowsHtml + '</tbody>'
     + '</table>'
     + '<div style="margin-top:12px;font-size:9px;color:#94a3b8;text-align:center;">Generated on ' + new Date().toLocaleDateString('en-UG', { year:'numeric', month:'long', day:'numeric' }) + ' &nbsp;·&nbsp; ' + schoolName + '</div>'
+    + '<div style="margin-top:12px;padding-top:12px;border-top:1px solid #e2e8f0;text-align:center;">'
+    + '<div style="font-size:10px;color:#64748b;">Verify by scanning</div>'
+    + '<div style="width:80px;height:80px;margin:8px auto;background:#f1f5f9;border:2px solid #cbd5e1;border-radius:6px;display:flex;align-items:center;justify-content:center;"><span style="color:#94a3b8;font-size:11px;">QR</span></div>'
+    + '<div style="font-size:10px;color:#64748b;">Code for student details</div>'
+    + '</div>'
     + '</div>'
     + '<button class="print-btn no-print" onclick="window.print()">🖨 Print Broadsheet</button>'
     + '</body></html>';
@@ -631,6 +651,11 @@ function printNlscBroadsheet({ reportCards, subjects, classLevel, stream, school
     + '<tbody>' + rowsHtml + '</tbody>'
     + '</table>'
     + '<div style="margin-top:12px;font-size:9px;color:#94a3b8;text-align:center;">Generated on ' + new Date().toLocaleDateString('en-UG', { year:'numeric', month:'long', day:'numeric' }) + ' &nbsp;·&nbsp; ' + schoolName + '</div>'
+    + '<div style="margin-top:12px;padding-top:12px;border-top:1px solid #e2e8f0;text-align:center;">'
+    + '<div style="font-size:10px;color:#64748b;">Verify by scanning</div>'
+    + '<div style="width:80px;height:80px;margin:8px auto;background:#f1f5f9;border:2px solid #cbd5e1;border-radius:6px;display:flex;align-items:center;justify-content:center;"><span style="color:#94a3b8;font-size:11px;">QR</span></div>'
+    + '<div style="font-size:10px;color:#64748b;">Code for student details</div>'
+    + '</div>'
     + '</div>'
     + '<button class="print-btn no-print" onclick="window.print()">🖨 Print Broadsheet</button>'
     + '</body></html>';
