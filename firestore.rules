@@ -67,6 +67,36 @@ service cloud.firestore {
     }
 
     // ─────────────────────────────────────────────────────────────
+    // MULTI-TENANCY HELPERS
+    // ─────────────────────────────────────────────────────────────
+
+    // Returns the active schoolId from the caller's custom claims.
+    // Writes without schoolId in claims (e.g. pre-setup) default to null.
+    function activeSchoolId() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.schoolId;
+    }
+
+    // On create, validates that the incoming document has a schoolId that matches
+    // the caller's active tenant. schoolId is read from request.resource.data.
+    function validSchoolIdOnCreate() {
+      return request.resource.data.schoolId == activeSchoolId();
+    }
+
+    // On update, validates that the document's schoolId still matches the caller's
+    // active tenant. Both the incoming schoolId and the existing resource schoolId
+    // must match activeSchoolId().
+    function validSchoolIdOnUpdate() {
+      return request.resource.data.schoolId == activeSchoolId()
+        && resource.data.schoolId == activeSchoolId();
+    }
+
+    // Reads require explicit authorization; canReadDoc grants access when the
+    // document's schoolId matches the caller's active tenant.
+    function canReadDoc(resourceDoc) {
+      return resourceDoc.data.schoolId == activeSchoolId();
+    }
+
+    // ─────────────────────────────────────────────────────────────
     // SCHOOL SETTINGS: config/app_config + config/setup
     // ─────────────────────────────────────────────────────────────
     match /config/{doc} {
@@ -119,42 +149,58 @@ service cloud.firestore {
     // doc IDs are allowed). Students are never deleted, only set inactive.
     match /students/{studentId} {
       allow read: if isStaff();
-      allow create, update: if isAdmin();
+
+      allow create: if validSchoolIdOnCreate() && isAdmin();
+      allow update: if validSchoolIdOnUpdate() && isAdmin() && resource.data.schoolId == activeSchoolId();
       allow delete: if false;
     }
 
     match /exam_results/{resultId} {
       allow read: if isStaff();
-      allow create, update: if isAdmin() || isTeacher();
-      allow delete: if isAdmin();
+
+      allow create: if validSchoolIdOnCreate() && (isAdmin() || isTeacher());
+      allow update: if validSchoolIdOnUpdate() && (isAdmin() || isTeacher()) && resource.data.schoolId == activeSchoolId();
+      allow delete: if isAdmin() && resource.data.schoolId == activeSchoolId();
     }
 
     match /exams/{examId} {
       allow read: if isStaff();
-      allow create, update: if isAdmin() || isTeacher();
-      allow delete: if isAdmin();
+
+      allow create: if validSchoolIdOnCreate() && (isAdmin() || isTeacher());
+      allow update: if validSchoolIdOnUpdate() && (isAdmin() || isTeacher()) && resource.data.schoolId == activeSchoolId();
+      allow delete: if isAdmin() && resource.data.schoolId == activeSchoolId();
     }
 
     match /projectWork/{pwId} {
       allow read: if isStaff();
-      allow create, update: if isAdmin() || isTeacher();
-      allow delete: if isAdmin();
+
+      allow create: if validSchoolIdOnCreate() && (isAdmin() || isTeacher());
+      allow update: if validSchoolIdOnUpdate() && (isAdmin() || isTeacher()) && resource.data.schoolId == activeSchoolId();
+      allow delete: if isAdmin() && resource.data.schoolId == activeSchoolId();
     }
 
     match /attendance/{attendanceId} {
       allow read: if isStaff();
-      allow create, update: if isAdmin() || isTeacher();
-      allow delete: if isAdmin();
+
+      allow create: if validSchoolIdOnCreate() && (isAdmin() || isTeacher());
+      allow update: if validSchoolIdOnUpdate() && (isAdmin() || isTeacher()) && resource.data.schoolId == activeSchoolId();
+      allow delete: if isAdmin() && resource.data.schoolId == activeSchoolId();
     }
 
     match /classes/{classId} {
       allow read: if isStaff();
-      allow write: if isAdmin();
+
+      allow create: if validSchoolIdOnCreate() && isAdmin();
+      allow update: if validSchoolIdOnUpdate() && isAdmin() && resource.data.schoolId == activeSchoolId();
+      allow delete: if isAdmin() && resource.data.schoolId == activeSchoolId();
     }
 
     match /subjects/{subjectId} {
       allow read: if isStaff();
-      allow write: if isAdmin();
+
+      allow create: if validSchoolIdOnCreate() && isAdmin();
+      allow update: if validSchoolIdOnUpdate() && isAdmin() && resource.data.schoolId == activeSchoolId();
+      allow delete: if isAdmin() && resource.data.schoolId == activeSchoolId();
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -162,7 +208,10 @@ service cloud.firestore {
     // ─────────────────────────────────────────────────────────────
     match /staff/{staffId} {
       allow read: if isStaff();
-      allow write: if isAdmin();
+
+      allow create: if validSchoolIdOnCreate() && isAdmin();
+      allow update: if validSchoolIdOnUpdate() && isAdmin() && resource.data.schoolId == activeSchoolId();
+      allow delete: if isAdmin() && resource.data.schoolId == activeSchoolId();
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -170,22 +219,33 @@ service cloud.firestore {
     // ─────────────────────────────────────────────────────────────
     match /fee_structures/{feeId} {
       allow read: if isStaff();
-      allow write: if isAdmin() || isBursar();
+
+      allow create: if validSchoolIdOnCreate() && (isAdmin() || isBursar());
+      allow update: if validSchoolIdOnUpdate() && (isAdmin() || isBursar()) && resource.data.schoolId == activeSchoolId();
+      allow delete: if isAdmin() && resource.data.schoolId == activeSchoolId();
     }
 
     match /fee_payments/{paymentId} {
       allow read: if isStaff();
-      allow create, update: if isAdmin() || isBursar();
-      allow delete: if isAdmin();
+
+      allow create: if validSchoolIdOnCreate() && (isAdmin() || isBursar());
+      allow update: if validSchoolIdOnUpdate() && (isAdmin() || isBursar()) && resource.data.schoolId == activeSchoolId();
+      allow delete: if isAdmin() && resource.data.schoolId == activeSchoolId();
     }
 
     // Payroll and expenses: admin and bursar only (teachers excluded).
     match /payroll/{payrollId} {
-      allow read, write: if isAdmin() || isBursar();
+      allow read: if canReadDoc(resource);
+      allow create: if validSchoolIdOnCreate() && (isAdmin() || isBursar());
+      allow update: if validSchoolIdOnUpdate() && (isAdmin() || isBursar()) && resource.data.schoolId == activeSchoolId();
+      allow delete: if isAdmin() && resource.data.schoolId == activeSchoolId();
     }
 
     match /expenses/{expenseId} {
-      allow read, write: if isAdmin() || isBursar();
+      allow read: if canReadDoc(resource);
+      allow create: if validSchoolIdOnCreate() && (isAdmin() || isBursar());
+      allow update: if validSchoolIdOnUpdate() && (isAdmin() || isBursar()) && resource.data.schoolId == activeSchoolId();
+      allow delete: if isAdmin() && resource.data.schoolId == activeSchoolId();
     }
 
     // ─────────────────────────────────────────────────────────────

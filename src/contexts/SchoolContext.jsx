@@ -26,7 +26,7 @@
  *   - Falls back to defaults if documents don't exist yet (e.g. fresh DB).
  */
 
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { getConfig } from '../db/configService.js';
 import { getGradingSettings } from '../db/gradingSettingsService.js';
 

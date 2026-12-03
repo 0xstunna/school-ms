@@ -22,7 +22,7 @@ import { getConfig } from '../db/configService.js';
 import { getClassConfig } from '../db/classService.js';
 import { getGradingSettings, DEFAULT_GRADING_SETTINGS, DEFAULT_RESULT_CODE_THRESHOLDS } from '../db/gradingSettingsService.js';
 import { getGradingSystem, ASSESSMENT_MODES } from '../gradingSystems/index.js';
-import { resultCode, computeIdentifier } from '../utils/resultCode.js';
+import { resultCode } from '../utils/resultCode.js';
 
 const CA_EXAM_TYPES = ['CAT', 'Midterm'];
 const EXAM_EXAM_TYPES = ['Final'];
