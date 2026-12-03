@@ -5,3 +5,10 @@ dist
 *.log
 rules_test_output.txt
 *.bak
+
+# Migration backup folder — one‑off backups, not part of the source code
+migration-backup/
+
+# Service account key file — never commit (set via GOOGLE_APPLICATION_CREDENTIALS)
+# The key file path is specified by the GOOGLE_APPLICATION_CREDENTIALS env var;
+# keep it out of version control by placing it alongside .env (which is already ignored).
