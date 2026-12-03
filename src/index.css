@@ -13,6 +13,12 @@
     text-rendering: optimizeLegibility;
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
   body {
     font-family: 'DM Sans', sans-serif;
     @apply text-slate-800 bg-slate-50;

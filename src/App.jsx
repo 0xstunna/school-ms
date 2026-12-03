@@ -4,8 +4,10 @@ import { AuthProvider, useAuth } from './contexts/AuthContext.jsx';
 import { SchoolProvider } from './contexts/SchoolContext.jsx';
 import RoleGuard from './guards/RoleGuard.jsx';
 import { isEnabled } from './utils/featureFlags.js';
+import { isSetupComplete, getConfig } from './db/configService.js';
 import AppLayout from './components/layout/AppLayout.jsx';
 import SetupWizard from './pages/setup/SetupWizard.jsx';
+import LandingPage from './pages/LandingPage.jsx';
 import Login from './pages/auth/Login.jsx';
 import Dashboard from './pages/dashboard/Dashboard.jsx';
 import Students from './pages/students/Students.jsx';
@@ -82,12 +84,19 @@ const AppRoutes = ({ setupDone, schoolName, onSetupComplete }) => {
 };
 
 // ─── Root App ─────────────────────────────────────────────────────────────────
+// The marketing landing page is the public entry point. The actual school
+// management app (setup wizard / login / dashboards) is mounted after the
+// visitor clicks "Live Demo" on the landing page.
 const App = () => {
+  const [enterApp, setEnterApp] = useState(false);
   const [setupDone, setSetupDone] = useState(false);
   const [schoolName, setSchoolName] = useState('');
   const [initializing, setInitializing] = useState(true);
 
   useEffect(() => {
+    // Only touch Firestore once the visitor actually enters the app, so the
+    // marketing landing page loads instantly and never depends on the network.
+    if (!enterApp) return;
     const init = async () => {
       try {
         // isSetupComplete reads config/setup (the first-admin guard flag).
@@ -101,45 +110,50 @@ const App = () => {
         }
       } catch (e) {
         // Most likely cause: Firestore rules not yet published, or no network on
-        // first run before any data is cached locally.
-        // Log the full error so it's visible in DevTools / Electron console.
-        console.error('[App init] Firestore read failed:', e.code, e.message);
-        // Treat as "setup not done" so the wizard is shown and the user can
-        // proceed rather than being stuck on the loading screen.
+        // first run before any data is cached locally. Treat as "setup not done"
+        // so the wizard is shown rather than being stuck on a loading screen.
+        console.error('[App init] Firestore read failed:', e?.code, e?.message);
         setSetupDone(false);
       } finally {
         setInitializing(false);
       }
     };
     init();
-  }, []);
+  }, [enterApp]);
 
   const handleSetupComplete = async () => {
-    const cfg = await getConfig();
-    setSchoolName(cfg?.schoolName || '');
+    try {
+      const cfg = await getConfig();
+      setSchoolName(cfg?.schoolName || '');
+    } catch (e) {
+      console.error('[App init] Config read failed:', e?.code, e?.message);
+    }
     setSetupDone(true);
   };
 
-  if (initializing) {
-    return (
-      <div className="min-h-screen bg-navy-950 flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-navy-600 border-t-amber-400 rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-navy-400 text-sm">Loading Alama…</p>
-        </div>
-      </div>
-    );
+  // Public marketing site.
+  if (!enterApp) {
+    return <LandingPage onEnterApp={() => setEnterApp(true)} />;
   }
 
   return (
     <SchoolProvider>
       <BrowserRouter>
         <AuthProvider>
-          <AppRoutes
-            setupDone={setupDone}
-            schoolName={schoolName}
-            onSetupComplete={handleSetupComplete}
-          />
+          {initializing ? (
+            <div className="min-h-screen bg-navy-950 flex items-center justify-center">
+              <div className="text-center">
+                <div className="w-12 h-12 border-4 border-navy-600 border-t-amber-400 rounded-full animate-spin mx-auto mb-3" />
+                <p className="text-navy-400 text-sm">Loading Alama…</p>
+              </div>
+            </div>
+          ) : (
+            <AppRoutes
+              setupDone={setupDone}
+              schoolName={schoolName}
+              onSetupComplete={handleSetupComplete}
+            />
+          )}
         </AuthProvider>
       </BrowserRouter>
     </SchoolProvider>
