@@ -22,6 +22,25 @@ import ProjectWork from './pages/projectWork/ProjectWork.jsx';
 import { LoadingScreen } from './components/common/Badge.jsx';
 import './index.css';
 
+// ─── Hostname configuration ──────────────────────────────────────────────
+// Set VITE_PUBLIC_HOSTNAME in the deployment environment (e.g. "alama.example.com").
+// If set, the app is hostname-aware:
+//   - window.location.hostname === VITE_PUBLIC_HOSTNAME       → landing page only
+//     (Setup Wizard never appears, app never enters)
+//   - window.location.hostname === app.VITE_PUBLIC_HOSTNAME   → full platform
+//   - Any other hostname                                    → platform blocked (unexpected production host)
+// If VITE_PUBLIC_HOSTNAME is not set, the app behaves as before
+// (platform on all hostnames, including localhost for dev).
+const publicHostname = import.meta.env.VITE_PUBLIC_HOSTNAME || '';
+const isPublicHost = publicHostname && window.location.hostname === publicHostname;
+const isAppHost = publicHostname && window.location.hostname === `app.${publicHostname}`;
+const isDevHost = !publicHostname && (
+  window.location.hostname === 'localhost' ||
+  window.location.hostname === '127.0.0.1' ||
+  window.location.hostname === '::1'
+);
+// ─────────────────────────────────────────────────────────────────────────
+
 // ─── Feature-gated route ────────────────────────────────────────────────
 // Renders children only when the feature flag is on; otherwise redirects to
 // the dashboard (never a blank page). Placed outside RoleGuard so a disabled
@@ -88,6 +107,20 @@ const AppRoutes = ({ setupDone, schoolName, onSetupComplete }) => {
 // management app (setup wizard / login / dashboards) is mounted after the
 // visitor clicks "Live Demo" on the landing page.
 const App = () => {
+  // On the public hostname, never enter the app — keep landing page visible
+  // and prevent the setup wizard from appearing for public visitors.
+  if (isPublicHost) {
+    return <LandingPage onEnterApp={() => {}} />;
+  }
+
+  // If hostname-aware mode is active (VITE_PUBLIC_HOSTNAME is set) but the
+  // current hostname does not match the expected public or app subdomain, block
+  // the platform with a redirect to the landing page. This prevents the app
+  // from loading on unexpected production hostnames.
+  if (publicHostname && !isAppHost && !isPublicHost && !isDevHost) {
+    return <Navigate to="/" replace />;
+  }
+
   const [enterApp, setEnterApp] = useState(false);
   const [setupDone, setSetupDone] = useState(false);
   const [schoolName, setSchoolName] = useState('');
@@ -122,12 +155,8 @@ const App = () => {
   }, [enterApp]);
 
   const handleSetupComplete = async () => {
-    try {
-      const cfg = await getConfig();
-      setSchoolName(cfg?.schoolName || '');
-    } catch (e) {
-      console.error('[App init] Config read failed:', e?.code, e?.message);
-    }
+    const cfg = await getConfig();
+    setSchoolName(cfg?.schoolName || '');
     setSetupDone(true);
   };
 
