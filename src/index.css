@@ -105,3 +105,289 @@
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: translateY(0); }
 }
+
+/* ============================================================
+   Alama Landing Page — Quiet Premium motion layer
+   Tokens, reveals, parallax, Ken Burns, mesh, reduced motion
+   ============================================================ */
+
+/* Motion design tokens — can be overridden by theme */
+:root {
+  --alama-reveal-duration: 0.8s;
+  --alama-reveal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --alama-kenburns-duration: 16s;
+  --alama-mesh-duration: 20s;
+  --alama-parallax-strength: 18px;
+}
+
+@layer components {
+  /* Reveal wrapper — scroll-triggered fade/slide up */
+  .alama-reveal {
+    opacity: 0;
+    transform: translate3d(var(--reveal-x, 0px), var(--reveal-y, 20px), 0);
+    transition:
+      opacity var(--alama-reveal-duration) var(--alama-reveal-ease),
+      transform var(--alama-reveal-duration) var(--alama-reveal-ease);
+    transition-delay: var(--reveal-delay, 0ms);
+    will-change: opacity, transform;
+  }
+
+  .alama-reveal.is-visible {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+
+  /* Parallax image layer — subtle rAF-driven vertical drift.
+     A slight over-scale ensures the drift never exposes the container edge. */
+  .alama-parallax-img {
+    transform: scale(1.1) translate3d(0, var(--parallax-y, 0px), 0);
+    transition: transform 0.15s ease-out;
+    will-change: transform;
+  }
+
+  /* Clip-path mask reveal for hero-feature cutouts */
+  .alama-mask {
+    clip-path: inset(0 100% 0 0);
+    transition:
+      clip-path var(--alama-reveal-duration) var(--alama-reveal-ease),
+      transform 0.15s ease-out;
+    transition-delay: var(--reveal-delay, 0ms), 0ms;
+  }
+
+  .alama-mask.is-visible {
+    clip-path: inset(0);
+  }
+}
+
+@layer utilities {
+  /* Ken Burns slow zoom for hero background photo */
+  .alama-kenburns {
+    animation: alamaKenBurns var(--alama-kenburns-duration) ease-in-out infinite alternate;
+  }
+
+  @keyframes alamaKenBurns {
+    from { transform: scale(1) translate3d(0, 0, 0); }
+    to   { transform: scale(1.06) translate3d(0, -2%, 0); }
+  }
+
+  /* Animated mesh gradient for feature section backgrounds */
+  .alama-mesh {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(
+      circle at 50% 50%,
+      rgba(94, 234, 212, 0.10) 0%,
+      rgba(45, 68, 168, 0.06) 40%,
+      transparent 70%
+    ),
+    radial-gradient(
+      circle at 20% 30%,
+      rgba(251, 191, 36, 0.08) 0%,
+      transparent 45%
+    ),
+    radial-gradient(
+      circle at 80% 70%,
+      rgba(94, 234, 212, 0.06) 0%,
+      transparent 45%
+    );
+    animation: alamaMesh var(--alama-mesh-duration) ease-in-out infinite alternate;
+    filter: blur(40px);
+    opacity: 0.6;
+  }
+
+  @keyframes alamaMesh {
+    from { transform: translate3d(0, 0, 0) scale(1); opacity: 0.5; }
+    to   { transform: translate3d(4%, -2%, 0) scale(1.08); opacity: 0.85; }
+  }
+
+  .has-motion-reduced {
+    /* Applied when prefers-reduced-motion: reduce is active */
+  }
+}
+
+/* ============================================================
+   Cursor glow / Easy read
+   A soft brand-tinted halo follows the cursor; headline and
+   subheading use background-clip:text so only the text under the
+   glow turns fully bright. Pointer position is written to
+   --glow-x / --glow-y by useCursorGlow (rAF + lerp, no re-render).
+   ============================================================ */
+
+/* Registered so --glow-strength can be transitioned (fades in/out). */
+@property --glow-strength {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@layer components {
+  [data-glow-enabled] {
+    --glow-strength: 0;
+    transition: --glow-strength 0.45s ease;
+  }
+
+  [data-glow-enabled][data-glow-active] {
+    --glow-strength: 1;
+  }
+
+  /* Soft emerald halo behind the text, following the cursor */
+  .cursor-glow-halo {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.45s ease;
+    background: radial-gradient(
+      circle calc(var(--glow-radius, 200px) * 1.35) at
+        var(--glow-x, 50%) var(--glow-y, 50%),
+      rgba(16, 185, 129, 0.30) 0%,
+      rgba(16, 185, 129, 0.12) 42%,
+      rgba(16, 185, 129, 0) 72%
+    );
+  }
+
+  [data-glow-enabled][data-glow-active] .cursor-glow-halo {
+    opacity: 1;
+  }
+
+  /* Fallback: full-brightness text (touch, reduced motion, or no JS) */
+  .cursor-glow-text {
+    color: var(--glow-bright-color, #ffffff);
+    -webkit-text-fill-color: var(--glow-bright-color, #ffffff);
+  }
+
+  /* Pointer + motion OK: dim text, fully bright under the glow */
+  [data-glow-enabled] .cursor-glow-text {
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    background-image:
+      radial-gradient(
+        circle var(--glow-radius, 200px) at
+          calc(var(--glow-x, 0px) - var(--glow-text-x, 0px))
+          calc(var(--glow-y, 0px) - var(--glow-text-y, 0px)),
+        rgba(255, 255, 255, var(--glow-strength, 1)) 0%,
+        rgba(255, 255, 255, var(--glow-strength, 1)) 26%,
+        rgba(255, 255, 255, 0) 100%
+      ),
+      linear-gradient(
+        var(--glow-dim-color, #e2e8f0),
+        var(--glow-dim-color, #e2e8f0)
+      );
+    background-repeat: no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+
+  /* Easy read mode: lift the dim layer to full brightness */
+  [data-glow-enabled][data-easy-read='true'] .cursor-glow-text {
+    --glow-dim-color: var(--glow-bright-color, #ffffff);
+  }
+
+  /* Reserve space with visibility (not display) to avoid any layout shift */
+  .easy-read-toggle {
+    display: inline-flex;
+    visibility: hidden;
+  }
+
+  [data-glow-enabled] .easy-read-toggle {
+    visibility: visible;
+  }
+}
+
+/* Reduced-motion overrides — freeze all decorative motion */
+@media (prefers-reduced-motion: reduce) {
+  .alama-reveal,
+  .alama-reveal.is-visible {
+    transition: none !important;
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    clip-path: none !important;
+  }
+
+  .alama-parallax-img {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .alama-mask,
+  .alama-mask.is-visible {
+    transition: none !important;
+    animation: none !important;
+    clip-path: none !important;
+  }
+
+  .alama-kenburns,
+  .alama-mesh {
+    animation: none !important;
+    transform: none !important;
+    opacity: 0.4 !important;
+  }
+
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Cursor glow: disable on touch / reduced motion and keep text fully readable */
+@media (prefers-reduced-motion: reduce), (hover: none) {
+  .cursor-glow-halo {
+    display: none !important;
+  }
+
+  .cursor-glow-text,
+  [data-glow-enabled] .cursor-glow-text {
+    color: var(--glow-bright-color, #ffffff) !important;
+    -webkit-text-fill-color: var(--glow-bright-color, #ffffff) !important;
+    background-image: none !important;
+    -webkit-background-clip: border-box !important;
+    background-clip: border-box !important;
+  }
+
+  .easy-read-toggle {
+    visibility: hidden !important;
+  }
+}
+
+/* Forced-colors / high-contrast mode: never hide real text */
+@media (forced-colors: active) {
+  .cursor-glow-halo {
+    display: none !important;
+  }
+
+  .cursor-glow-text,
+  [data-glow-enabled] .cursor-glow-text {
+    color: CanvasText !important;
+    -webkit-text-fill-color: CanvasText !important;
+    background-image: none !important;
+    -webkit-background-clip: border-box !important;
+    background-clip: border-box !important;
+  }
+}
+
+/* Ensure images never cause layout shift — reserve aspect ratio */
+.alama-media-box {
+  position: relative;
+  overflow: hidden;
+}
+
+.alama-media-box img,
+.alama-media-box picture,
+.alama-media-box source {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
