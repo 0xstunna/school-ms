@@ -277,9 +277,10 @@ export async function provisionSchool(schoolData, provisionerUid) {
       uid:               authUid,
       fullName:          data.adminFullName,
       email:             data.adminEmail,
-      role:              ROLE_ADMIN,            // role in the active school
+      role:              ROLE_ADMIN,            // legacy role in the active school
       schoolId,                                 // active school
       schoolIds:         [schoolId],            // every school the user belongs to
+      roles:             { [schoolId]: [ROLE_ADMIN] }, // per-school roles
       membershipActive:  { [schoolId]: true },
       active:            true,                  // globally active
       platformAdmin:     false,                 // school admin, NOT platform admin
@@ -390,9 +391,14 @@ export async function setActiveSchoolClaims(callerUid, uid, schoolId) {
     }
   }
 
-  // Update the profile's active school.
+  // Update the profile's active school. Capture previous values so they can be
+  // restored if claims cannot be re-issued (profile and claims must not
+  // diverge: the Firestore profile is the authoritative membership record).
   const now = new Date().toISOString();
-  await db.collection(COL_USERS).doc(uid).update({
+  const previousSchoolId = profile.schoolId;
+  const previousUpdatedAt = profile.updatedAt;
+  const userRef = db.collection(COL_USERS).doc(uid);
+  await userRef.update({
     schoolId,
     updatedAt: now,
   });
@@ -409,7 +415,34 @@ export async function setActiveSchoolClaims(callerUid, uid, schoolId) {
     platformAdmin: profile.platformAdmin === true,
   };
 
-  await auth.setCustomUserClaims(uid, claims);
+  try {
+    await auth.setCustomUserClaims(uid, claims);
+  } catch (claimsError) {
+    let rollbackError = null;
+    try {
+      const restore = {
+        updatedAt: previousUpdatedAt !== undefined
+          ? previousUpdatedAt
+          : new Date().toISOString(),
+      };
+      if (previousSchoolId !== undefined) restore.schoolId = previousSchoolId;
+      await userRef.update(restore);
+    } catch (e) {
+      rollbackError = e;
+    }
+
+    const failure = new Error(
+      'Failed to update active-school claims: ' + claimsError.message,
+    );
+    failure.cause = claimsError;
+    if (rollbackError) {
+      failure.rollbackError = rollbackError;
+      failure.message +=
+        ' Additionally, restoring the previous active school failed: ' +
+        rollbackError.message;
+    }
+    throw failure;
+  }
 
   return {
     claims,
@@ -490,7 +523,9 @@ export async function onboardSchool(schoolData, idempotencyKey, deps = {}) {
   }
 
   // ── 1. Validate school + first-admin inputs. ──
-  const data = validateSchoolData(schoolData);
+  //    Public self-service onboarding always starts on the trial plan; the
+  //    client cannot choose a paid plan.
+  const data = validateSchoolData({ ...schoolData, plan: 'trial' });
 
   // ── 2. Prevent duplicate accounts / schools. ──
   //    The first-admin email must not already have a Firebase Auth account.
@@ -559,9 +594,10 @@ export async function onboardSchool(schoolData, idempotencyKey, deps = {}) {
       uid:               authUid,
       fullName:          data.adminFullName,
       email:             data.adminEmail,
-      role:              ROLE_ADMIN,
+      role:              ROLE_ADMIN,            // legacy role in the active school
       schoolId,
       schoolIds:         [schoolId],
+      roles:             { [schoolId]: [ROLE_ADMIN] }, // per-school roles
       membershipActive:  { [schoolId]: true },
       active:            true,
       platformAdmin:     false,

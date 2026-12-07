@@ -33,6 +33,12 @@ import {
   setActiveSchoolClaims,
   onboardSchool,
 } from './provisioning.js';
+import {
+  listSchoolUsers,
+  createSchoolUser,
+  updateSchoolUser,
+  setSchoolUserActive,
+} from './userManagement.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const app = express();
@@ -214,6 +220,60 @@ app.post('/api/onboard-school', async (req, res) => {
   }
 });
 
+// ── School-scoped user management ─────────────────────────────────────────
+
+// GET /api/users — list users belonging to the caller's active school.
+app.get('/api/users', requireAuth, async (req, res) => {
+  try {
+    const users = await listSchoolUsers(req.idToken);
+    return res.status(200).json({ ok: true, users });
+  } catch (e) {
+    console.error('[server] list-users failed:', e.message);
+    return res.status(e.status || 500).json({ ok: false, error: e.message });
+  }
+});
+
+// POST /api/users — create a user in the caller's active school.
+app.post('/api/users', requireAuth, async (req, res) => {
+  try {
+    const user = await createSchoolUser(req.idToken, req.body || {});
+    return res.status(201).json({ ok: true, user });
+  } catch (e) {
+    console.error('[server] create-user failed:', e.message);
+    return res.status(e.status || 500).json({ ok: false, error: e.message });
+  }
+});
+
+// PATCH /api/users/:uid — update supported profile fields.
+app.patch('/api/users/:uid', requireAuth, async (req, res) => {
+  try {
+    const user = await updateSchoolUser(
+      req.idToken,
+      req.params.uid,
+      req.body || {},
+    );
+    return res.status(200).json({ ok: true, user });
+  } catch (e) {
+    console.error('[server] update-user failed:', e.message);
+    return res.status(e.status || 500).json({ ok: false, error: e.message });
+  }
+});
+
+// PATCH /api/users/:uid/active — activate or deactivate school membership.
+app.patch('/api/users/:uid/active', requireAuth, async (req, res) => {
+  try {
+    const user = await setSchoolUserActive(
+      req.idToken,
+      req.params.uid,
+      req.body?.active,
+    );
+    return res.status(200).json({ ok: true, user });
+  } catch (e) {
+    console.error('[server] set-user-active failed:', e.message);
+    return res.status(e.status || 500).json({ ok: false, error: e.message });
+  }
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 404 handler + centralized error handler
 // ─────────────────────────────────────────────────────────────────────────────
@@ -233,6 +293,10 @@ if (isMain) {
     console.log(`[server] Alama trusted server listening on http://localhost:${PORT}`);
     console.log(`[server] Environment: ${process.env.NODE_ENV || 'development'}`);
     console.log(`[server] Endpoints:`);
+    console.log('[server]   GET  /api/users                  (school admin)');
+    console.log('[server]   POST /api/users                  (school admin)');
+    console.log('[server]   PATCH /api/users/:uid             (school admin)');
+    console.log('[server]   PATCH /api/users/:uid/active      (school admin)');
     console.log(`[server]   GET  http://localhost:${PORT}/api/health`);
     console.log(`[server]   POST http://localhost:${PORT}/api/switch-school   (authenticated)`);
     console.log(`[server]   POST http://localhost:${PORT}/api/provision-school   (platform admin)`);

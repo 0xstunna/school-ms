@@ -96,10 +96,13 @@ export async function switchActiveSchool(idToken, schoolId, deps = {}) {
   }
 
   // ── 5. Update the profile's active school (server-side, trusted). ──
-  const now = new Date().toISOString();
-  await db.collection(COL_USERS).doc(uid).update({
+  //    Capture the previous values so they can be restored if claims fail.
+  const previousSchoolId = profile.schoolId;
+  const previousUpdatedAt = profile.updatedAt;
+  const userRef = db.collection(COL_USERS).doc(uid);
+  await userRef.update({
     schoolId,
-    updatedAt: now,
+    updatedAt: new Date().toISOString(),
   });
 
   // ── 6. Re-issue custom claims for the new active school. ──
@@ -115,7 +118,37 @@ export async function switchActiveSchool(idToken, schoolId, deps = {}) {
     platformAdmin: profile.platformAdmin === true,
   };
 
-  await auth.setCustomUserClaims(uid, claims);
+  try {
+    await auth.setCustomUserClaims(uid, claims);
+  } catch (claimsError) {
+    // The Firestore profile is the authoritative membership record. If the
+    // claims cannot be re-issued, restore the previous active school so the
+    // profile and the still-valid claims do not diverge.
+    let rollbackError = null;
+    try {
+      const restore = {
+        updatedAt: previousUpdatedAt !== undefined
+          ? previousUpdatedAt
+          : new Date().toISOString(),
+      };
+      if (previousSchoolId !== undefined) restore.schoolId = previousSchoolId;
+      await userRef.update(restore);
+    } catch (e) {
+      rollbackError = e;
+    }
+
+    const failure = new Error(
+      'Failed to update active-school claims: ' + claimsError.message,
+    );
+    failure.cause = claimsError;
+    if (rollbackError) {
+      failure.rollbackError = rollbackError;
+      failure.message +=
+        ' Additionally, restoring the previous active school failed: ' +
+        rollbackError.message;
+    }
+    throw failure;
+  }
 
   const refreshedProfile = { ...profile, schoolId };
 
