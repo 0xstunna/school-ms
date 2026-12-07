@@ -36,7 +36,10 @@
  * @property {boolean} practical // whether this is a practical paper
  */
 
-import { getAllDocs, safeGet, setDocument, updateDocument, deleteDocument, generateId } from './firebase.js';
+import {
+  safeGet, setDocument, updateDocument, deleteDocument, generateId, db,
+} from './firebase.js';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 
 const COL = 'subjects';
 
@@ -63,11 +66,40 @@ export const DEFAULT_OUT_OF = 100;
 /** Default subject active state. */
 export const DEFAULT_ACTIVE = true;
 
+/** Default subject level for new subjects (S1–S4 / NLSC). */
+export const DEFAULT_LEVEL = 'UCE';
+
 /** Default UACE subject category (principal by default). */
 export const DEFAULT_CATEGORY = 'principal';
 
 /** Seeded empty subject catalogue — no built-in subjects, codes, or paper codes. */
 export const EMPTY_CATALOGUE = [];
+
+async function listOwnedSubjects(schoolId) {
+  if (!schoolId) {
+    throw new Error('schoolId is required to read subjects.');
+  }
+
+  const snap = await getDocs(
+    query(collection(db, COL), where('schoolId', '==', schoolId))
+  );
+
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+async function getOwnedSubject(id, schoolId) {
+  if (!schoolId) {
+    throw new Error('schoolId is required to access a subject.');
+  }
+
+  const subject = await safeGet(COL, id);
+
+  if (!subject || subject.schoolId !== schoolId) {
+    throw new Error('Subject not found in the active school.');
+  }
+
+  return subject;
+}
 
 /**
  * Create a new subject document.
@@ -87,6 +119,10 @@ export const EMPTY_CATALOGUE = [];
  * @returns {{ id, ...data }} the created subject doc
  */
 export const createSubject = async (data) => {
+  if (!data.schoolId) {
+    throw new Error('schoolId is required to create a subject.');
+  }
+
   const name       = data.name?.trim();
   const code       = (data.code || '').trim().toUpperCase();
   const level      = data.level || DEFAULT_LEVEL;
@@ -98,8 +134,8 @@ export const createSubject = async (data) => {
 
   if (!name) throw new Error('Subject name is required.');
 
-  // reject duplicate names (case-insensitive)
-  const all = await getAllDocs(COL);
+  // reject duplicate names (case-insensitive) within the active school only
+  const all = await listOwnedSubjects(data.schoolId);
   if (all.find((s) => s.name?.toLowerCase() === name.toLowerCase()))
     throw new Error('A subject with this name already exists.');
 
@@ -107,6 +143,7 @@ export const createSubject = async (data) => {
 
   const docData = {
     type:        'subject',
+    schoolId:    data.schoolId,             // tenant identity — immutable
     name,
     code,
     level,
@@ -124,10 +161,14 @@ export const createSubject = async (data) => {
 };
 
 /** Update a subject document. */
-export const updateSubject = async (id, updates) => {
+export const updateSubject = async (id, updates, schoolId) => {
+  await getOwnedSubject(id, schoolId);
+
+  // schoolId is immutable and must not be changed through an update payload.
+  const { schoolId: _ignored, ...safeUpdates } = updates || {};
   const now = new Date().toISOString();
   const docData = {
-    ...updates,
+    ...safeUpdates,
     updatedAt: now,
   };
   await updateDocument(COL, id, docData);
@@ -136,7 +177,8 @@ export const updateSubject = async (id, updates) => {
 
 /** Get all subjects, optionally filtered by classLevel. */
 export const getSubjects = async (filters = {}) => {
-  let results = await getAllDocs(COL);
+  const { schoolId } = filters;
+  let results = await listOwnedSubjects(schoolId);
   if (filters.classLevel)
     results = results.filter((s) => s.applicableClasses?.includes(filters.classLevel));
   // sort by name
@@ -144,22 +186,37 @@ export const getSubjects = async (filters = {}) => {
 };
 
 /** Get a single subject by ID. */
-export const getSubjectById = async (id) => safeGet(COL, id);
+export const getSubjectById = async (id, schoolId) => {
+  if (!schoolId) {
+    throw new Error('schoolId is required to access a subject.');
+  }
+
+  const subject = await safeGet(COL, id);
+
+  if (!subject || subject.schoolId !== schoolId) {
+    return null;
+  }
+
+  return subject;
+};
 
 /** Delete a subject document. */
-export const deleteSubject = async (id) => deleteDocument(COL, id);
+export const deleteSubject = async (id, schoolId) => {
+  await getOwnedSubject(id, schoolId);
+  return deleteDocument(COL, id);
+};
 
 /** Check whether a subject code is already in use (case-insensitive). */
-export const subjectCodeInUse = async (code) => {
+export const subjectCodeInUse = async (code, schoolId) => {
   const codeUpper = (code || '').trim().toUpperCase();
-  const all = await getAllDocs(COL);
+  const all = await listOwnedSubjects(schoolId);
   return all.some((s) => String(s.code || '').trim().toUpperCase() === codeUpper);
 };
 
 /** Check whether a subject name is already in use (case-insensitive). */
-export const subjectNameInUse = async (name) => {
+export const subjectNameInUse = async (name, schoolId) => {
   const nameLower = (name || '').trim().toLowerCase();
-  const all = await getAllDocs(COL);
+  const all = await listOwnedSubjects(schoolId);
   return all.some((s) => String(s.name || '').toLowerCase() === nameLower);
 };
 

@@ -303,7 +303,7 @@ export async function commitImport(acceptedRows, options = {}, deps = {}) {
     if (item.action === 'unchanged') continue;
 
     if (item.action === 'new') {
-      const ref = docImpl(dbInstance, COL, item.code);
+      const ref = docImpl(dbInstance, COL, `${schoolId}_${item.code}`);
       writeOps.push({
         ref,
         data: {

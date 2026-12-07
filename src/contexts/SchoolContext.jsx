@@ -29,6 +29,7 @@
 import React, { useState, useEffect } from 'react';
 import { getConfig } from '../db/configService.js';
 import { getGradingSettings } from '../db/gradingSettingsService.js';
+import { useAuth } from '../contexts/AuthContext.jsx';
 
 // Default school profile values (fallback when Firestore docs don't exist yet)
 const DEFAULT_SCHOOL = {
@@ -65,6 +66,7 @@ export const SchoolContext = React.createContext({
 // ---------- SchoolContext Provider ----------
 
 export const SchoolProvider = ({ children }) => {
+  const { activeSchoolId } = useAuth();
   const [school, setSchool] = useState(DEFAULT_SCHOOL);
   const [grading, setGrading] = useState(DEFAULT_GRADING);
   const [isLoading, setIsLoading] = useState(true);
@@ -72,9 +74,9 @@ export const SchoolProvider = ({ children }) => {
   useEffect(() => {
     let ignore = false; // protect against setState unmount
 
-    // Fetch both documents in parallel
+    // Fetch both documents in parallel, scoped to the active school
     Promise.all([
-      getConfig().then((cfg) => {
+      getConfig(activeSchoolId).then((cfg) => {
         if (!ignore) {
           setSchool({
             schoolName:    cfg?.schoolName    || DEFAULT_SCHOOL.schoolName,
@@ -86,7 +88,7 @@ export const SchoolProvider = ({ children }) => {
         }
       }),
 
-      getGradingSettings().then((gs) => {
+      getGradingSettings(activeSchoolId).then((gs) => {
         if (!ignore) {
           setGrading({
             caWeight:        gs?.caWeight        !== undefined ? Number(gs?.caWeight)        : DEFAULT_GRADING.caWeight,
@@ -104,7 +106,7 @@ export const SchoolProvider = ({ children }) => {
     });
 
     return () => { ignore = true; };
-  }, []);
+  }, [activeSchoolId]);
 
   // Provide the context value
   return (
@@ -115,8 +117,8 @@ export const SchoolProvider = ({ children }) => {
         isLoading,
         // reload triggers a refetch (useful after admin changes settings)
         reload: async () => {
-          const cfg = await getConfig();
-          const gs  = await getGradingSettings();
+          const cfg = await getConfig(activeSchoolId);
+          const gs  = await getGradingSettings(activeSchoolId);
           setSchool({
             schoolName:    cfg?.schoolName    || DEFAULT_SCHOOL.schoolName,
             schoolMotto:   cfg?.schoolMotto   || DEFAULT_SCHOOL.schoolMotto,

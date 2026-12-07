@@ -1,10 +1,42 @@
-import { getAllDocs, setDocument, deleteDocument, generateId } from './firebase.js';
+import { safeGet, setDocument, deleteDocument, generateId, db } from './firebase.js';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 
 const COL_PAYROLL  = 'payroll';
 const COL_EXPENSES = 'expenses';
 
+async function listOwned(col, schoolId, extraFilters = []) {
+  if (!schoolId) {
+    throw new Error('schoolId is required to read finance records.');
+  }
+
+  const snap = await getDocs(
+    query(
+      collection(db, col),
+      where('schoolId', '==', schoolId),
+      ...extraFilters
+    )
+  );
+
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+async function getOwned(col, id, schoolId) {
+  if (!schoolId) {
+    throw new Error('schoolId is required to access a finance record.');
+  }
+
+  const record = await safeGet(col, id);
+
+  if (!record || record.schoolId !== schoolId) {
+    throw new Error('Finance record not found in the active school.');
+  }
+
+  return record;
+}
+
 export const getPayrollEntries = async (filters = {}) => {
-  let results = await getAllDocs(COL_PAYROLL);
+  const { schoolId } = filters;
+  let results = await listOwned(COL_PAYROLL, schoolId);
   if (filters.staffId)      results = results.filter((p) => p.staffId      === filters.staffId);
   if (filters.academicYear) results = results.filter((p) => p.academicYear === filters.academicYear);
   if (filters.term)         results = results.filter((p) => p.term         === filters.term);
@@ -12,6 +44,10 @@ export const getPayrollEntries = async (filters = {}) => {
 };
 
 export const recordPayroll = async (data, recordedBy) => {
+  if (!data.schoolId) {
+    throw new Error('schoolId is required to record payroll.');
+  }
+
   const basic      = Number(data.basicSalary) || 0;
   const allowances = Number(data.allowances)  || 0;
   const deductions = Number(data.deductions)  || 0;
@@ -20,6 +56,7 @@ export const recordPayroll = async (data, recordedBy) => {
 
   const docData = {
     type:          'payroll_entry',
+    schoolId:      data.schoolId,            // tenant identity — immutable
     staffId:       data.staffId,
     staffName:     data.staffName     || '',
     academicYear:  data.academicYear,
@@ -39,13 +76,14 @@ export const recordPayroll = async (data, recordedBy) => {
   return { id, ...docData };
 };
 
-export const getPayrollTotal = async (academicYear, term) => {
-  const entries = await getPayrollEntries({ academicYear, term });
+export const getPayrollTotal = async (academicYear, term, schoolId) => {
+  const entries = await getPayrollEntries({ schoolId, academicYear, term });
   return entries.reduce((s, e) => s + e.netSalary, 0);
 };
 
 export const getExpenses = async (filters = {}) => {
-  let results = await getAllDocs(COL_EXPENSES);
+  const { schoolId } = filters;
+  let results = await listOwned(COL_EXPENSES, schoolId);
   if (filters.academicYear) results = results.filter((e) => e.academicYear === filters.academicYear);
   if (filters.term)         results = results.filter((e) => e.term         === filters.term);
   if (filters.category)     results = results.filter((e) => e.category     === filters.category);
@@ -53,10 +91,15 @@ export const getExpenses = async (filters = {}) => {
 };
 
 export const recordExpense = async (data, recordedBy) => {
+  if (!data.schoolId) {
+    throw new Error('schoolId is required to record an expense.');
+  }
+
   const today   = new Date().toISOString().split('T')[0];
   const id      = generateId('expense');
   const docData = {
     type:         'expense',
+    schoolId:     data.schoolId,             // tenant identity — immutable
     category:     data.category,
     description:  data.description.trim(),
     amount:       Number(data.amount),
@@ -70,9 +113,12 @@ export const recordExpense = async (data, recordedBy) => {
   return { id, ...docData };
 };
 
-export const deleteExpense = async (id) => deleteDocument(COL_EXPENSES, id);
+export const deleteExpense = async (id, schoolId) => {
+  await getOwned(COL_EXPENSES, id, schoolId);
+  return deleteDocument(COL_EXPENSES, id);
+};
 
-export const getExpenseTotal = async (academicYear, term) => {
-  const expenses = await getExpenses({ academicYear, term });
+export const getExpenseTotal = async (academicYear, term, schoolId) => {
+  const expenses = await getExpenses({ schoolId, academicYear, term });
   return expenses.reduce((s, e) => s + e.amount, 0);
 };

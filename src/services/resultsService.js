@@ -73,7 +73,7 @@ export const computeResultsForClass = async ({ classLevel, academicYear, term, s
   // ── Resolve the grading system for this class ───────────────────────────
 const config = await getConfig(schoolId);
 const currentAcademicYear = config?.academicYear || academicYear;
-const classConfig = academicYear ? await getClassConfig(classLevel, academicYear) : null;
+const classConfig = academicYear ? await getClassConfig(classLevel, academicYear, schoolId) : null;
 
 const settings =
   (await getGradingSettings(schoolId).catch(() => null)) ??

@@ -22,7 +22,8 @@
  * keeps a single self-contained restore artefact.
  */
 
-import { getAllDocs } from './firebase.js';
+import { db } from './firebase.js';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 import { getStudents } from './studentService.js';
 import { getExams } from './examService.js';
 import { getProjectWork } from './projectWorkService.js';
@@ -46,15 +47,19 @@ export const exportData = async (schoolId) => {
   ] = await Promise.all([
     getStudents({ schoolId }),
     getExams({ schoolId }),
-    listClasses(),
+    listClasses(schoolId),
     getConfig(schoolId),
     getGradingSettings(schoolId).catch(() => null), // settings may not exist on a fresh DB
   ]);
 
-  // exam_results has no dedicated "get all" getter — read the collection directly.
-  const examResults = await getAllDocs('exam_results');
+  // exam_results has no dedicated "get all" getter — query it scoped to the
+  // active school so tenant rules can evaluate the read.
+  const examResultsSnap = await getDocs(
+    query(collection(db, 'exam_results'), where('schoolId', '==', schoolId))
+  );
+  const examResults = examResultsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
-  const projectWork = await getProjectWork();
+  const projectWork = await getProjectWork({ schoolId });
 
   return {
     exportedAt: new Date().toISOString(),

@@ -32,15 +32,7 @@ import {
   signInWithEmailAndPassword,
   getIdToken,
   updateProfile,
-  deleteUser as clientDeleteUser,
 } from 'firebase/auth';
-import {
-  getFirestore,
-  connectFirestoreEmulator,
-  doc,
-  setDoc,
-  deleteDoc,
-} from 'firebase/firestore';
 import { initAdminApp, getAdminAuth, getAdminDb } from '../../server/admin.js';
 import { switchActiveSchool } from '../../server/switchSchool.js';
 
@@ -92,8 +84,6 @@ const clientConfig = {
 const clientApp = initializeApp(clientConfig, 'alama_emulator_test');
 const clientAuth = getAuth(clientApp);
 connectAuthEmulator(clientAuth, 'http://127.0.0.1:9099');
-const clientDb = getFirestore(clientApp);
-connectFirestoreEmulator(clientDb, '127.0.0.1', 8080);
 
 const adminAuth = getAdminAuth();
 const adminDb = getAdminDb();
@@ -126,10 +116,10 @@ async function seedProfileAndSchool(uid, email, profileOverrides, schoolOverride
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
-  await setDoc(doc(clientDb, COL_USERS, uid), profile);
+  await adminDb.collection(COL_USERS).doc(uid).set(profile);
 
   const schoolId = profile.schoolId;
-  await setDoc(doc(clientDb, COL_SCHOOLS, schoolId), {
+  await adminDb.collection(COL_SCHOOLS).doc(schoolId).set({
     type: 'school',
     schoolId,
     schoolName: (schoolOverrides && schoolOverrides.schoolName) || 'School A',
@@ -137,7 +127,7 @@ async function seedProfileAndSchool(uid, email, profileOverrides, schoolOverride
     updatedAt: new Date().toISOString(),
   });
   // Seed the second school too (sch_B) so multi-school switching works.
-  await setDoc(doc(clientDb, COL_SCHOOLS, 'sch_B'), {
+  await adminDb.collection(COL_SCHOOLS).doc('sch_B').set({
     type: 'school',
     schoolId: 'sch_B',
     schoolName: 'School B',
@@ -154,7 +144,7 @@ async function cleanupEmulatedUser(uid) {
     // ignore
   }
   try {
-    await deleteDoc(doc(clientDb, COL_USERS, uid));
+    await adminDb.collection(COL_USERS).doc(uid).delete();
   } catch (e) {
     // ignore
   }
@@ -173,16 +163,9 @@ const tests = [
 
     const idToken = await signInAndGetIdToken(`alice_${UNIQUE}@scha.example.com`, 'Password123');
 
-    // Switch from sch_A to sch_B (her second membership, teacher role there).
-    const profileB = {
-      ...(await (() => {
-        // Reload the profile with sch_B as active role for this test.
-        return { role: 'teacher', schoolId: 'sch_A', schoolIds: ['sch_A', 'sch_B'],
-          membershipActive: { sch_A: true, sch_B: true } };
-      })()),
-    };
-    // Override the seeded profile so sch_B shows teacher role.
-    await setDoc(doc(clientDb, COL_USERS, user.uid), {
+    // Override the seeded profile so sch_B shows teacher role. Seeded through
+    // the Admin SDK: client writes to users/ are denied by tenant rules.
+    await adminDb.collection(COL_USERS).doc(user.uid).set({
       type: 'user', uid: user.uid, fullName: 'Alice Admin', email: user.email,
       role: 'admin', schoolId: 'sch_A', schoolIds: ['sch_A', 'sch_B'],
       membershipActive: { sch_A: true, sch_B: true },
@@ -220,14 +203,14 @@ const tests = [
 
   test('real switch: rejected when membership is inactive', async () => {
     const user = await createEmulatedUser(`dave_${UNIQUE}@scha.example.com`, 'Password123', 'Dave Inactive');
-    await setDoc(doc(clientDb, COL_USERS, user.uid), {
+    await adminDb.collection(COL_USERS).doc(user.uid).set({
       type: 'user', uid: user.uid, fullName: 'Dave Inactive', email: user.email,
       role: 'admin', schoolId: 'sch_A', schoolIds: ['sch_A', 'sch_B'],
       membershipActive: { sch_A: true, sch_B: false },
       active: true, platformAdmin: false,
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
     });
-    await setDoc(doc(clientDb, COL_SCHOOLS, 'sch_B'), {
+    await adminDb.collection(COL_SCHOOLS).doc('sch_B').set({
       type: 'school', schoolId: 'sch_B', schoolName: 'School B', status: 'active',
       updatedAt: new Date().toISOString(),
     });
@@ -242,14 +225,14 @@ const tests = [
 
   test('real switch: rejected when school is suspended', async () => {
     const user = await createEmulatedUser(`fred_${UNIQUE}@scha.example.com`, 'Password123', 'Fred Suspended');
-    await setDoc(doc(clientDb, COL_USERS, user.uid), {
+    await adminDb.collection(COL_USERS).doc(user.uid).set({
       type: 'user', uid: user.uid, fullName: 'Fred Suspended', email: user.email,
       role: 'admin', schoolId: 'sch_A', schoolIds: ['sch_A', 'sch_suspended'],
       membershipActive: { sch_A: true, sch_suspended: true },
       active: true, platformAdmin: false,
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
     });
-    await setDoc(doc(clientDb, COL_SCHOOLS, 'sch_suspended'), {
+    await adminDb.collection(COL_SCHOOLS).doc('sch_suspended').set({
       type: 'school', schoolId: 'sch_suspended', schoolName: 'Suspended School',
       status: 'suspended', updatedAt: new Date().toISOString(),
     });
@@ -264,7 +247,7 @@ const tests = [
 
   test('real switch: rejected when user is not a member of the school', async () => {
     const user = await createEmulatedUser(`mallory_${UNIQUE}@scha.example.com`, 'Password123', 'Mallory');
-    await setDoc(doc(clientDb, COL_USERS, user.uid), {
+    await adminDb.collection(COL_USERS).doc(user.uid).set({
       type: 'user', uid: user.uid, fullName: 'Mallory', email: user.email,
       role: 'admin', schoolId: 'sch_A', schoolIds: ['sch_A'],
       membershipActive: { sch_A: true },

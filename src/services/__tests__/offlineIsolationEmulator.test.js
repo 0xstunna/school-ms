@@ -21,6 +21,10 @@
  * Run: node src/services/__tests__/offlineIsolationEmulator.test.js
  */
 
+process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080';
+process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099';
+process.env.FIREBASE_PROJECT_ID = 'demo-alama';
+
 import { initializeApp, deleteApp } from 'firebase/app';
 import {
   getAuth,
@@ -40,6 +44,12 @@ import {
   getDoc,
   terminate,
 } from 'firebase/firestore';
+import { initAdminApp, getAdminAuth, getAdminDb } from '../../server/admin.js';
+
+// Seed tenant documents (users/schools) and custom claims with the Admin SDK.
+// Tenant rules deny client creation of these documents, and claims are only
+// trusted when issued server-side.
+initAdminApp({ projectId: 'demo-alama' });
 
 const PROJECT_ID = 'demo-alama';
 const APP_NAME = 'alama_offline_test';
@@ -108,14 +118,25 @@ async function deleteAppAndDb(app, db) {
 async function seedEnvironment(auth, db, schoolId) {
   const suffix = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   await createUserWithEmailAndPassword(auth, `offline_${suffix}@example.com`, 'Password123');
-  await setDoc(doc(db, 'users', auth.currentUser.uid), {
-    type: 'user', uid: auth.currentUser.uid, schoolId,
-    membershipActive: { [schoolId]: true }, active: true, platformAdmin: false,
+  const user = auth.currentUser;
+
+  await getAdminDb().collection('users').doc(user.uid).set({
+    type: 'user', uid: user.uid, schoolId, schoolIds: [schoolId],
+    role: 'admin', membershipActive: { [schoolId]: true },
+    active: true, platformAdmin: false,
   });
-  await setDoc(doc(db, 'schools', schoolId), {
+  await getAdminDb().collection('schools').doc(schoolId).set({
     type: 'school', schoolId, schoolName: 'School ' + schoolId.slice(-1), status: 'active',
   });
-  return auth.currentUser;
+
+  // Tenant rules consult custom claims, not the profile. Issue claims
+  // server-side and refresh the client token before any client operation.
+  await getAdminAuth().setCustomUserClaims(user.uid, {
+    schoolId, role: 'admin', am: true, active: true, platformAdmin: false,
+  });
+  await user.getIdToken(true);
+
+  return user;
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────
@@ -136,8 +157,8 @@ const tests = [
     await seedEnvironment(authB, dbB, 'sch_B');
 
     // Fresh instance reads/writes its own school's data.
-    const snapB = await getDoc(doc(dbB, 'students', 'stuB1'));
-    // stuB1 doesn't exist yet; just confirm the instance is operational.
+    // stuB1 doesn't exist yet; write it first (a get() on a missing document
+    // would be denied by tenant read rules).
     await setDoc(doc(dbB, 'students', 'stuB1'), {
       type: 'student', schoolId: 'sch_B', fullName: 'B Student',
       admissionNumber: 'ADM002', status: 'active',
@@ -183,6 +204,7 @@ const tests = [
 
     // Fresh instance for a new session.
     const { app: appB, auth: authB, db: dbB } = createFirestoreApp();
+    await seedEnvironment(authB, dbB, 'sch_B');
     await setDoc(doc(dbB, 'students', 'stuB1'), {
       type: 'student', schoolId: 'sch_B', fullName: 'B Student',
       admissionNumber: 'ADM002', status: 'active',

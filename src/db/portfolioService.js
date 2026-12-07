@@ -7,7 +7,7 @@
  * idempotent; existing doc IDs are never changed.
  *
  * Each doc carries:
- *   - studentId, schoolpayCode, classLevel, academicYear
+ *   - schoolId, studentId, schoolpayCode, classLevel, academicYear
  *   - compulsorySubjects: [{ subjectName, aois: [number], term, year }]
  *   - optionalSubjects: [{ subjectName, aois: [number], term, year }]
  *   - projectWork: [{ achievementLevel, subjectOrArea, notes, year }]
@@ -24,8 +24,18 @@
  */
 
 import {
-  getAllDocs, safeGet, setDocument, updateDocument, deleteDocument, generateId,
+  setDocument,
+  updateDocument,
+  db,
 } from './firebase.js';
+
+import {
+  collection,
+  query,
+  where,
+  getDocs,
+} from 'firebase/firestore';
+import { getStudents } from './studentService.js';
 
 const COL = 'portfolios';
 
@@ -45,59 +55,127 @@ export const COMPULSORY_SUBJECTS = {
 /** Default AoI score when none recorded yet (placeholder). */
 export const DEFAULT_AOI_SCORE = '';
 
-/** Create or replace a portfolio doc (deterministic idempotent write). */
-export const createPortfolio = async (data) => {
-  const { studentId, schoolpayCode, classLevel, academicYear } = data;
-  const id = `${studentId}_${academicYear}`;
+// Queries are used instead of deterministic-ID `get()` calls because tenant
+// rules evaluate `resource.data.schoolId`; a missing document would otherwise
+// be rejected before the service can treat it as "not found".
+async function findPortfolio(studentId, academicYear, schoolId) {
+  if (!schoolId) {
+    throw new Error('schoolId is required to read a portfolio.');
+  }
 
+  const snap = await getDocs(
+    query(
+      collection(db, COL),
+      where('schoolId', '==', schoolId),
+      where('studentId', '==', studentId),
+      where('academicYear', '==', academicYear)
+    )
+  );
+
+  const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  docs.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  return docs[0] || null;
+}
+
+/** Create a portfolio doc without overwriting existing subject or AoI data. */
+export const createPortfolio = async (data) => {
+  const {
+    studentId,
+    schoolpayCode,
+    classLevel,
+    academicYear,
+    schoolId,
+  } = data;
+
+  if (!schoolId) {
+    throw new Error('schoolId is required to create a portfolio.');
+  }
+
+  if (!studentId || !academicYear) {
+    throw new Error('studentId and academicYear are required.');
+  }
+
+  const existing = await findPortfolio(studentId, academicYear, schoolId);
+
+  if (existing) {
+    // Never reset an existing portfolio's subjects or AoI records.
+    return existing;
+  }
+
+  const id = `${studentId}_${academicYear}`;
   const now = new Date().toISOString();
 
-  // Ensure classLevel has a valid compulsory list; defaults to empty if unknown.
-  const defaultCompulsory = COMPULSORY_SUBJECTS[classLevel] || [];
-
   const docData = {
-    type:               'portfolio',
+    type: 'portfolio',
+    schoolId,
     studentId,
     schoolpayCode,
     classLevel,
     academicYear,
     compulsorySubjects: [],
-    optionalSubjects:   [],
-    projectWork:        [],
-    status:             'active',
-    createdAt:          now,
-    updatedAt:          now,
+    optionalSubjects: [],
+    projectWork: [],
+    status: 'active',
+    createdAt: now,
+    updatedAt: now,
   };
 
   await setDocument(COL, id, docData);
   return { id, ...docData };
 };
 
-/** Get a single portfolio by deterministic doc ID. */
-export const getPortfolio = async (studentId, academicYear) => {
-  const id = `${studentId}_${academicYear}`;
-  return safeGet(COL, id);
+export const getPortfolio = async (studentId, academicYear, schoolId) => {
+  if (!schoolId) {
+    throw new Error('schoolId is required to read a portfolio.');
+  }
+
+  return findPortfolio(studentId, academicYear, schoolId);
 };
 
-/** List all portfolios, optionally filtered by classLevel or academicYear. */
 export const listPortfolios = async (filters = {}) => {
-  let results = await getAllDocs(COL);
-  if (filters.classLevel)
-    results = results.filter((p) => p.classLevel === filters.classLevel);
-  if (filters.academicYear)
-    results = results.filter((p) => p.academicYear === filters.academicYear);
-  if (filters.status)
-    results = results.filter((p) => p.status === filters.status);
+  const { schoolId, classLevel, academicYear, status } = filters;
+
+  if (!schoolId) {
+    throw new Error('schoolId is required to list portfolios.');
+  }
+
+  const snap = await getDocs(
+    query(
+      collection(db, COL),
+      where('schoolId', '==', schoolId)
+    )
+  );
+
+  let results = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+  if (classLevel) {
+    results = results.filter((p) => p.classLevel === classLevel);
+  }
+
+  if (academicYear) {
+    results = results.filter((p) => p.academicYear === academicYear);
+  }
+
+  if (status) {
+    results = results.filter((p) => p.status === status);
+  }
+
   return results.sort((a, b) => a.studentId.localeCompare(b.studentId));
 };
 
-/** Update compulsory subjects for a student's portfolio.
- *  Admin bulk-assign: sets compulsorySubjects to the class's full list.
- *  Teacher individual: appends a single subject with empty AoIs.
- */
-export const updateCompulsorySubjects = async (studentId, academicYear, subjectName, action = 'add') => {
-  const portfolio = await getPortfolio(studentId, academicYear);
-  if (!portfolio) throw new Error(`Portfolio not found for student ${studentId} in ${academicYear}`);
+/** Update compulsory subjects for a student's portfolio. */
+export const updateCompulsorySubjects = async (
+  studentId,
+  academicYear,
+  subjectName,
+  schoolId,
+  action = 'add'
+) => {
+  const portfolio = await getPortfolio(studentId, academicYear, schoolId);
+
+  if (!portfolio) {
+    throw new Error(`Portfolio not found for student ${studentId} in this school.`);
+  }
 
   const now = new Date().toISOString();
   let updated = [...(portfolio.compulsorySubjects || [])];
@@ -112,19 +190,27 @@ export const updateCompulsorySubjects = async (studentId, academicYear, subjectN
     updated = [];
   }
 
-  await updateDocument(COL, `${studentId}_${academicYear}`, {
+  await updateDocument(COL, portfolio.id, {
     compulsorySubjects: updated,
     updatedAt: now,
   });
+
   return { ...portfolio, compulsorySubjects: updated, updatedAt: now };
 };
 
-/** Update optional subjects for a student's portfolio.
- *  Bulk assign per class; or individual add/remove.
- */
-export const updateOptionalSubjects = async (studentId, academicYear, subjectName, action = 'add') => {
-  const portfolio = await getPortfolio(studentId, academicYear);
-  if (!portfolio) throw new Error(`Portfolio not found for student ${studentId} in ${academicYear}`);
+/** Update optional subjects for a student's portfolio. */
+export const updateOptionalSubjects = async (
+  studentId,
+  academicYear,
+  subjectName,
+  schoolId,
+  action = 'add'
+) => {
+  const portfolio = await getPortfolio(studentId, academicYear, schoolId);
+
+  if (!portfolio) {
+    throw new Error(`Portfolio not found for student ${studentId} in this school.`);
+  }
 
   const now = new Date().toISOString();
   let updated = [...(portfolio.optionalSubjects || [])];
@@ -139,113 +225,161 @@ export const updateOptionalSubjects = async (studentId, academicYear, subjectNam
     updated = [];
   }
 
-  await updateDocument(COL, `${studentId}_${academicYear}`, {
+  await updateDocument(COL, portfolio.id, {
     optionalSubjects: updated,
     updatedAt: now,
   });
+
   return { ...portfolio, optionalSubjects: updated, updatedAt: now };
 };
 
-/** Record AoI marks for a subject in a student's portfolio.
- *  GATED: throws if portfolio does not exist (per SUPERSESSION NOTICE).
- *  Only the most recent term's AoIs are kept per subject (overwrites prior term).
- */
-export const recordAoI = async (studentId, academicYear, subjectName, aois, term) => {
-  const portfolio = await getPortfolio(studentId, academicYear);
-  if (!portfolio) throw new Error(`Portfolio required before AoI entry for student ${studentId}`);
+/** Record AoI marks, only within the owning school's portfolio. */
+export const recordAoI = async (
+  studentId,
+  academicYear,
+  subjectName,
+  aois,
+  term,
+  schoolId
+) => {
+  const portfolio = await getPortfolio(studentId, academicYear, schoolId);
 
-  const now = new Date().toISOString();
-
-  // Ensure compulsorySubjects or optionalSubjects array has this subject;
-  // initialise with empty AoIs if missing.
-  let subjectEntry = portfolio.compulsorySubjects
-    .find((s) => s.subjectName === subjectName);
-  if (!subjectEntry) {
-    subjectEntry = { subjectName, aois: [], term: '', year: academicYear };
-    // Add to compulsory if the subject is on the class's compulsory list;
-    // otherwise add to optional.
-    const isCompulsory = (COMPULSORY_SUBJECTS[portfolio.classLevel] || []).includes(subjectName);
-    if (isCompulsory) {
-      await updateCompulsorySubjects(studentId, academicYear, subjectName, 'add');
-    } else {
-      await updateOptionalSubjects(studentId, academicYear, subjectName, 'add');
-    }
-    subjectEntry = portfolio.compulsorySubjects
-      .find((s) => s.subjectName === subjectName) ||
-      portfolio.optionalSubjects.find((s) => s.subjectName === subjectName);
+  if (!portfolio) {
+    throw new Error(`Portfolio required before AoI entry for student ${studentId}.`);
   }
 
-  // Record AoIs: overwrite the term's entry. aois is an array of numbers
-  // (0-100), blanks excluded at display/compute time.
-  subjectEntry.aois = aois.map((a) => (a == null || a === '' ? '' : Number(a)));
-  subjectEntry.term = term || '';
-  subjectEntry.year = academicYear;
+  const now = new Date().toISOString();
 
-  const updatedComp = portfolio.compulsorySubjects.map((s) =>
-    s.subjectName === subjectName ? subjectEntry : s
-  );
-  const updatedOpt = portfolio.optionalSubjects.map((s) =>
-    s.subjectName === subjectName ? subjectEntry : s
+  const compulsory = [...(portfolio.compulsorySubjects || [])];
+  const optional = [...(portfolio.optionalSubjects || [])];
+
+  const compulsoryIndex = compulsory.findIndex(
+    (s) => s.subjectName === subjectName
   );
 
-  await updateDocument(COL, `${studentId}_${academicYear}`, {
-    compulsorySubjects: updatedComp,
-    optionalSubjects: updatedOpt,
+  const optionalIndex = optional.findIndex(
+    (s) => s.subjectName === subjectName
+  );
+
+  const subjectEntry = {
+    subjectName,
+    aois: (aois || []).map((a) =>
+      a == null || a === '' ? '' : Number(a)
+    ),
+    term: term || '',
+    year: academicYear,
+  };
+
+  // Preserve the existing subject category whenever possible.
+  if (compulsoryIndex >= 0) {
+    compulsory[compulsoryIndex] = {
+      ...compulsory[compulsoryIndex],
+      ...subjectEntry,
+    };
+  } else if (optionalIndex >= 0) {
+    optional[optionalIndex] = {
+      ...optional[optionalIndex],
+      ...subjectEntry,
+    };
+  } else {
+    const isCompulsory = (
+      COMPULSORY_SUBJECTS[portfolio.classLevel] || []
+    ).includes(subjectName);
+
+    if (isCompulsory) {
+      compulsory.push(subjectEntry);
+    } else {
+      optional.push(subjectEntry);
+    }
+  }
+
+  await updateDocument(COL, portfolio.id, {
+    compulsorySubjects: compulsory,
+    optionalSubjects: optional,
     updatedAt: now,
   });
-  return { ...portfolio, compulsorySubjects: updatedComp, optionalSubjects: updatedOpt, updatedAt: now };
+
+  return {
+    ...portfolio,
+    compulsorySubjects: compulsory,
+    optionalSubjects: optional,
+    updatedAt: now,
+  };
 };
 
-/** Clear all Aois for a subject in a student's portfolio. */
-export const clearAoI = async (studentId, academicYear, subjectName) => {
-  const portfolio = await getPortfolio(studentId, academicYear);
-  if (!portfolio) throw new Error(`Portfolio not found for student ${studentId}`);
+/** Clear all AoIs for a subject in the owning school's portfolio. */
+export const clearAoI = async (
+  studentId,
+  academicYear,
+  subjectName,
+  schoolId
+) => {
+  const portfolio = await getPortfolio(studentId, academicYear, schoolId);
+
+  if (!portfolio) {
+    throw new Error(`Portfolio not found for student ${studentId} in this school.`);
+  }
 
   const now = new Date().toISOString();
 
-  const updatedComp = portfolio.compulsorySubjects.map((s) =>
-    s.subjectName === subjectName ? { ...s, aois: [] } : s
-  );
-  const updatedOpt = portfolio.optionalSubjects.map((s) =>
+  const updatedComp = (portfolio.compulsorySubjects || []).map((s) =>
     s.subjectName === subjectName ? { ...s, aois: [] } : s
   );
 
-  await updateDocument(COL, `${studentId}_${academicYear}`, {
+  const updatedOpt = (portfolio.optionalSubjects || []).map((s) =>
+    s.subjectName === subjectName ? { ...s, aois: [] } : s
+  );
+
+  await updateDocument(COL, portfolio.id, {
     compulsorySubjects: updatedComp,
     optionalSubjects: updatedOpt,
     updatedAt: now,
   });
-  return { ...portfolio, compulsorySubjects: updatedComp, optionalSubjects: updatedOpt, updatedAt: now };
+
+  return {
+    ...portfolio,
+    compulsorySubjects: updatedComp,
+    optionalSubjects: updatedOpt,
+    updatedAt: now,
+  };
 };
 
-/** Compute the identifier (1|2|3) for a student's portfolio in a given term.
- *  Gated: throws if portfolio does not exist.
- *  Uses admin-editable identifier bands from gradingSettings.
- *  Dynamic n = number of non-blank AoIs across compulsory subjects; blanks excluded.
- *  Returns { identifier, n, average, eligible }.
- */
-export const computeIdentifier = async (studentId, academicYear, bands) => {
-  const portfolio = await getPortfolio(studentId, academicYear);
-  if (!portfolio) throw new Error(`Portfolio required before identifier computation for student ${studentId}`);
+/** Compute the identifier using the owning school's portfolio. */
+export const computeIdentifier = async (
+  studentId,
+  academicYear,
+  bands,
+  schoolId
+) => {
+  const portfolio = await getPortfolio(studentId, academicYear, schoolId);
 
-  // Collect all AoIs from compulsory subjects, across the term.
-  // For now we use the most recent AoIs stored per subject; in a full term
-  // the UI would aggregate across all recorded terms.
+  if (!portfolio) {
+    throw new Error(`Portfolio required before identifier computation for student ${studentId}.`);
+  }
+
   const compulsory = portfolio.compulsorySubjects || [];
+
   const allAoises = compulsory
     .map((s) => s.aois || [])
     .flat()
     .filter((a) => a !== '' && a !== undefined && !isNaN(a));
 
   const n = allAoises.length;
-  if (n === 0) return { identifier: 3, n: 0, average: null, eligible: false };
 
-  const average = Math.round(allAoises.reduce((s, a) => s + a, 0) / n);
+  if (n === 0) {
+    return { identifier: 3, n: 0, average: null, eligible: false };
+  }
 
-  // Use provided bands or fall back to grading settings defaults
-  const effectiveBands = bands || (await import('../db/gradingSettingsService.js')).DEFAULT_IDENTIFIER_BANDS;
+  const average = Math.round(
+    allAoises.reduce((sum, value) => sum + Number(value), 0) / n
+  );
+
+  const effectiveBands =
+    bands ||
+    (await import('../db/gradingSettingsService.js')).DEFAULT_IDENTIFIER_BANDS;
 
   let identifier = 3;
+
   for (const band of effectiveBands) {
     if (average >= band.minScore) {
       identifier = band.identifier;
@@ -253,36 +387,59 @@ export const computeIdentifier = async (studentId, academicYear, bands) => {
     }
   }
 
-  const eligible = identifier !== 3;
-
-  return { identifier, n, average, eligible };
+  return {
+    identifier,
+    n,
+    average,
+    eligible: identifier !== 3,
+  };
 };
 
-/** Seed portfolios for all existing students (one per student+academicYear). */
-export const seedPortfoliosForStudents = async (academicYear = new Date().getFullYear()) => {
-  const all = await getAllDocs('students');
+/** Seed portfolios for existing students in one school only. */
+export const seedPortfoliosForStudents = async (
+  schoolId,
+  academicYear = new Date().getFullYear()
+) => {
+  if (!schoolId) {
+    throw new Error('schoolId is required to seed portfolios.');
+  }
+
+  const students = await getStudents({ schoolId });
   const created = [];
-  for (const s of all) {
-    const id = `${s.schoolpayCode}_${academicYear}`;
-    const existing = await safeGet(COL, id);
-    if (existing) continue; // already seeded
+
+  for (const student of students) {
+    const studentId = student.schoolpayCode;
+
+    if (!studentId) {
+      continue;
+    }
+
+    const existing = await findPortfolio(studentId, academicYear, schoolId);
+
+    if (existing) {
+      continue;
+    }
+
     const now = new Date().toISOString();
-    await setDocument(COL, id, {
-      type:               'portfolio',
-      studentId:          s.schoolpayCode,
-      schoolpayCode:      s.schoolpayCode,
-      classLevel:         s.classLevel,
+
+    const docData = {
+      type: 'portfolio',
+      schoolId,
+      studentId,
+      schoolpayCode: student.schoolpayCode,
+      classLevel: student.classLevel,
       academicYear,
       compulsorySubjects: [],
-      optionalSubjects:   [],
-      projectWork:        [],
-      status:             'active',
-      createdAt:          now,
-      updatedAt:          now,
-    });
-    created.push(s.schoolpayCode);
+      optionalSubjects: [],
+      projectWork: [],
+      status: 'active',
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    await setDocument(COL, `${studentId}_${academicYear}`, docData);
+    created.push(studentId);
   }
+
   return created;
 };
-
-/** Export all portfolio-related utilities. */

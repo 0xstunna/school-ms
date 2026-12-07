@@ -58,6 +58,13 @@ const fred  = () => claims('fred', {             // member of suspended school
   role: 'admin',
   am: true,
 });
+const grace = () => claims('grace', {            // sch_A bursar
+  role: 'bursar',
+});
+const ivan  = () => claims('ivan', {             // sch_A admin, GLOBALLY inactive
+  active: false,
+});
+const mallory = () => claims('mallory');         // sch_A admin, lapsed profile membership
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 let passed = 0;
@@ -165,6 +172,53 @@ function test(name, fn) {
       type: 'user', uid: 'eve', fullName: 'Eve Platform', email: 'eve@platform.example.com',
       role: 'admin', schoolId: null, schoolIds: [],
       membershipActive: {}, active: true, platformAdmin: true,
+    });
+    // Additional profiles for inactive-account and membership-state tests.
+    await db.collection('users').doc('grace').set({
+      type: 'user', uid: 'grace', fullName: 'Grace Bursar', email: 'grace@scha.example.com',
+      role: 'bursar', schoolId: 'sch_A', schoolIds: ['sch_A'],
+      membershipActive: { sch_A: true }, active: true, platformAdmin: false,
+    });
+    await db.collection('users').doc('ivan').set({
+      type: 'user', uid: 'ivan', fullName: 'Ivan Inactive', email: 'ivan@scha.example.com',
+      role: 'admin', schoolId: 'sch_A', schoolIds: ['sch_A'],
+      membershipActive: { sch_A: true }, active: false, platformAdmin: false,
+    });
+    await db.collection('users').doc('mallory').set({
+      type: 'user', uid: 'mallory', fullName: 'Mallory Lapsed', email: 'mallory@scha.example.com',
+      role: 'admin', schoolId: 'sch_A', schoolIds: ['sch_A'],
+      membershipActive: { sch_A: false }, active: true, platformAdmin: false,
+    });
+    // Finance records for cross-tenant read/write/delete tests.
+    await db.collection('payroll').doc('payA1').set({
+      type: 'payroll_entry', schoolId: 'sch_A', staffId: 'stA1', netSalary: 1000,
+      academicYear: '2026', term: 'Term 1',
+    });
+    await db.collection('payroll').doc('payB1').set({
+      type: 'payroll_entry', schoolId: 'sch_B', staffId: 'stB1', netSalary: 2000,
+      academicYear: '2026', term: 'Term 1',
+    });
+    await db.collection('expenses').doc('expA1').set({
+      type: 'expense', schoolId: 'sch_A', category: 'Utilities', amount: 100,
+      academicYear: '2026', term: 'Term 1',
+    });
+    await db.collection('expenses').doc('expB1').set({
+      type: 'expense', schoolId: 'sch_B', category: 'Utilities', amount: 200,
+      academicYear: '2026', term: 'Term 1',
+    });
+    // Dedicated records for ownership/delete tests (kept separate from the
+    // shared exam fixtures so delete tests do not affect read/update tests).
+    await db.collection('exams').doc('eA_del').set({
+      type: 'exam', schoolId: 'sch_A', name: 'Delete Me A', outOf: 100,
+    });
+    await db.collection('exams').doc('eB_del').set({
+      type: 'exam', schoolId: 'sch_B', name: 'Delete Me B', outOf: 100,
+    });
+    await db.collection('fee_payments').doc('payfeeA1').set({
+      type: 'fee_payment', schoolId: 'sch_A', studentId: 'sA1', amountPaid: 100,
+    });
+    await db.collection('fee_payments').doc('payfeeB1').set({
+      type: 'fee_payment', schoolId: 'sch_B', studentId: 'sB1', amountPaid: 100,
     });
   });
 
@@ -387,6 +441,181 @@ function test(name, fn) {
       await assertFails(
         db.collection('schools').doc('sch_B').collection('config').doc('app_config').set({
           type: 'config', schoolId: 'sch_B', schoolName: 'School B Hijacked',
+        })
+      );
+    }),
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    // Task 4 — users/ profile hardening
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    test('13. user reads own profile — PERMITTED', async () => {
+      const db = as(alice).firestore();
+      await assertSucceeds(db.collection('users').doc('alice').get());
+    }),
+    test('13b. same-school staff reads same-school profile — PERMITTED', async () => {
+      const db = as(bob).firestore();
+      await assertSucceeds(db.collection('users').doc('alice').get());
+    }),
+    test('13c. sch_A admin reads sch_B profile — DENIED', async () => {
+      const db = as(alice).firestore();
+      await assertFails(db.collection('users').doc('carol').get());
+    }),
+    test('13d. platform admin reads sch_B profile — PERMITTED', async () => {
+      const db = as(eve).firestore();
+      await assertSucceeds(db.collection('users').doc('carol').get());
+    }),
+    test('14. user self-escalates membership (schoolIds) — DENIED', async () => {
+      const db = as(alice).firestore();
+      await assertFails(
+        db.collection('users').doc('alice').update({ schoolIds: ['sch_A', 'sch_B'] })
+      );
+    }),
+    test('14b. user self-escalates role/active/schoolId — DENIED', async () => {
+      const db = as(alice).firestore();
+      await assertFails(
+        db.collection('users').doc('alice').update({
+          role: 'admin', active: true, schoolId: 'sch_B',
+        })
+      );
+    }),
+    test('14c. user updates own safe profile field — PERMITTED', async () => {
+      const db = as(alice).firestore();
+      await assertSucceeds(
+        db.collection('users').doc('alice').update({ fullName: 'Alice Renamed' })
+      );
+    }),
+    test('15. sch_A admin updates sch_B profile safe field — DENIED', async () => {
+      const db = as(alice).firestore();
+      await assertFails(
+        db.collection('users').doc('carol').update({ fullName: 'Hijacked' })
+      );
+    }),
+    test('15b. sch_A admin updates same-school profile safe field — DENIED (server-only)', async () => {
+      const db = as(alice).firestore();
+      await assertFails(
+        db.collection('users').doc('bob').update({ fullName: 'Hijacked' })
+      );
+    }),
+    test('16. client creates user profile — DENIED', async () => {
+      const db = as(alice).firestore();
+      await assertFails(
+        db.collection('users').doc('newteacher').set({
+          type: 'user', uid: 'newteacher', role: 'teacher', schoolId: 'sch_A',
+          schoolIds: ['sch_A'], membershipActive: { sch_A: true }, active: true,
+        })
+      );
+    }),
+    test('16b. client creates profile with platformAdmin — DENIED', async () => {
+      const db = as(eve).firestore();
+      await assertFails(
+        db.collection('users').doc('newplatformadmin').set({
+          type: 'user', uid: 'newplatformadmin', role: 'admin', platformAdmin: true,
+          schoolId: 'sch_A', schoolIds: ['sch_A'], active: true,
+        })
+      );
+    }),
+    test('17. client deletes user profile — DENIED', async () => {
+      const db = as(alice).firestore();
+      await assertFails(db.collection('users').doc('bob').delete());
+    }),
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    // Task 4 — global-active and membership-state read checks
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    test('18. globally inactive account reads academic data — DENIED', async () => {
+      const db = as(ivan).firestore();
+      await assertFails(db.collection('students').doc('sA1').get());
+    }),
+    test('18b. globally inactive account reads school config — DENIED', async () => {
+      const db = as(ivan).firestore();
+      await assertFails(
+        db.collection('schools').doc('sch_A').collection('config').doc('app_config').get()
+      );
+    }),
+    test('18c. lapsed profile membership reads school config — DENIED', async () => {
+      const db = as(mallory).firestore();
+      await assertFails(
+        db.collection('schools').doc('sch_A').collection('config').doc('app_config').get()
+      );
+    }),
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    // Task 4 — academic update/delete ownership
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    test('19. sch_A admin updates sch_B exam and sets schoolId=sch_A — DENIED', async () => {
+      const db = as(alice).firestore();
+      await assertFails(
+        db.collection('exams').doc('eB1').update({ schoolId: 'sch_A', name: 'Stolen' })
+      );
+    }),
+    test('19b. sch_A admin updates own exam field — PERMITTED', async () => {
+      const db = as(alice).firestore();
+      await assertSucceeds(
+        db.collection('exams').doc('eA1').update({ name: 'Renamed A' })
+      );
+    }),
+    test('20. sch_A admin deletes sch_A exam — PERMITTED', async () => {
+      const db = as(alice).firestore();
+      await assertSucceeds(db.collection('exams').doc('eA_del').delete());
+    }),
+    test('20b. sch_A admin deletes sch_B exam — DENIED', async () => {
+      const db = as(alice).firestore();
+      await assertFails(db.collection('exams').doc('eB_del').delete());
+    }),
+    test('20c. sch_A admin deletes sch_B fee_payment — DENIED', async () => {
+      const db = as(alice).firestore();
+      await assertFails(db.collection('fee_payments').doc('payfeeB1').delete());
+    }),
+    test('20d. sch_A admin deletes sch_A fee_payment — PERMITTED', async () => {
+      const db = as(alice).firestore();
+      await assertSucceeds(db.collection('fee_payments').doc('payfeeA1').delete());
+    }),
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    // Task 4 — payroll / expenses (split read/write, tenant ownership)
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    test('21. sch_A bursar reads sch_A payroll — PERMITTED', async () => {
+      const db = as(grace).firestore();
+      await assertSucceeds(db.collection('payroll').doc('payA1').get());
+    }),
+    test('21b. sch_A bursar reads sch_B payroll — DENIED', async () => {
+      const db = as(grace).firestore();
+      await assertFails(db.collection('payroll').doc('payB1').get());
+    }),
+    test('21c. sch_A bursar records sch_A expense — PERMITTED', async () => {
+      const db = as(grace).firestore();
+      await assertSucceeds(
+        db.collection('expenses').doc('expA2').set({
+          type: 'expense', schoolId: 'sch_A', category: 'Water', amount: 50,
+          academicYear: '2026', term: 'Term 1',
+        })
+      );
+    }),
+    test('21d. sch_A bursar records sch_B expense — DENIED', async () => {
+      const db = as(grace).firestore();
+      await assertFails(
+        db.collection('expenses').doc('expB2').set({
+          type: 'expense', schoolId: 'sch_B', category: 'Water', amount: 50,
+          academicYear: '2026', term: 'Term 1',
+        })
+      );
+    }),
+    test('21e. sch_A bursar changes payroll schoolId to sch_B — DENIED', async () => {
+      const db = as(grace).firestore();
+      await assertFails(
+        db.collection('payroll').doc('payA1').update({ schoolId: 'sch_B' })
+      );
+    }),
+    test('21f. sch_A bursar deletes sch_B expense — DENIED', async () => {
+      const db = as(grace).firestore();
+      await assertFails(db.collection('expenses').doc('expB1').delete());
+    }),
+    test('21g. sch_A bursar deletes sch_A expense — PERMITTED', async () => {
+      const db = as(grace).firestore();
+      await assertSucceeds(db.collection('expenses').doc('expA1').delete());
+    }),
+    test('21h. sch_A bursar records sch_A payroll — PERMITTED', async () => {
+      const db = as(grace).firestore();
+      await assertSucceeds(
+        db.collection('payroll').doc('payA2').set({
+          type: 'payroll_entry', schoolId: 'sch_A', staffId: 'stA1', netSalary: 900,
+          academicYear: '2026', term: 'Term 1',
         })
       );
     }),
