@@ -42,7 +42,7 @@ const Attendance = () => {
       const classStream = `${classLevel}${stream}`;
       const [studentList, existing] = await Promise.all([
         getStudents({ schoolId: activeSchoolId, classLevel, stream, status: 'active' }),
-        getAttendanceSession(date, classStream),
+        getAttendanceSession(date, classStream, activeSchoolId),
       ]);
       setStudents(studentList);
       if (existing) {
@@ -78,8 +78,9 @@ const Attendance = () => {
         status: records[s.id] || 'absent',
       }));
       await saveAttendanceSession(date, classStream, recordsList, user.id, {
+        schoolId:     activeSchoolId,
         academicYear: config?.academicYear,
-        term: config?.currentTerm,
+        term:         config?.currentTerm,
       });
       setSaved(true);
     } finally { setSaving(false); }

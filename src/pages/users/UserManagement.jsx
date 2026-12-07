@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Plus, Edit2, UserX, UserCheck, ShieldCheck, Search, Eye, EyeOff } from 'lucide-react';
-import { getUsers, createUser, updateUser, deactivateUser, activateUser, countAdmins } from '../../db/userService.js';
+import { listSchoolUsers, createSchoolUser, updateSchoolUser, setSchoolUserActive } from '../../services/userManagementApi.js';
 import { ROLES, ROLE_LABELS, ROLE_COLORS } from '../../utils/constants.js';
 import { formatDate } from '../../utils/grading.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -124,6 +124,7 @@ const UserManagement = () => {
   const { user: me } = useAuth();
   const [users, setUsers]         = useState([]);
   const [loading, setLoading]     = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [search, setSearch]       = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing]     = useState(null);
@@ -132,7 +133,14 @@ const UserManagement = () => {
 
   const load = useCallback(async () => {
     setLoading(true);
-    try { setUsers(await getUsers()); } finally { setLoading(false); }
+    setLoadError('');
+    try {
+      setUsers(await listSchoolUsers());
+    } catch (e) {
+      setLoadError(authErrorMessage(e));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -145,11 +153,21 @@ const UserManagement = () => {
 
   const handleSave = async (form) => {
     if (editing) {
-      // Edit: update Firestore profile only (name, role)
-      await updateUser(editing.id, { fullName: form.fullName, email: form.email, role: form.role });
+      // The server resolves the active school from the verified ID token and
+      // live profile; the client never supplies a school ID or creator.
+      await updateSchoolUser(editing.id, {
+        fullName: form.fullName,
+        email: form.email,
+        role: form.role,
+      });
     } else {
-      // Create: uses secondary Firebase Auth app, then Firestore profile
-      await createUser(form, me.id);
+      await createSchoolUser({
+        fullName: form.fullName,
+        email: form.email,
+        password: form.password,
+        role: form.role,
+        assignedClasses: form.assignedClasses || [],
+      });
     }
     await load();
   };
@@ -158,14 +176,8 @@ const UserManagement = () => {
     if (!confirm) return;
     setActionLoading(true);
     try {
-      if (confirm.user.active) {
-        const adminCount = await countAdmins();
-        if (confirm.user.role === 'admin' && adminCount <= 1)
-          throw new Error('Cannot deactivate the only admin account.');
-        await deactivateUser(confirm.user.id);
-      } else {
-        await activateUser(confirm.user.id);
-      }
+      // The server enforces the last-active-administrator guard atomically.
+      await setSchoolUserActive(confirm.user.id, !confirm.user.active);
       await load();
     } catch (e) {
       alert(authErrorMessage(e));
@@ -188,6 +200,12 @@ const UserManagement = () => {
           </Button>
         }
       />
+
+      {loadError && (
+        <div className="px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
+          {loadError}
+        </div>
+      )}
 
       <Card>
         <div className="flex items-center gap-3 mb-5">

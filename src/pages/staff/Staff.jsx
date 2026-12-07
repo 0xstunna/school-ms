@@ -403,6 +403,7 @@ const StaffModal = ({ open, onClose, onSave, existing }) => {
 };
 
 export const Staff = () => {
+  const { activeSchoolId } = useAuth();
   const [staff, setStaff]           = useState([]);
   const [loading, setLoading]       = useState(true);
   const [search, setSearch]         = useState('');
@@ -426,14 +427,14 @@ export const Staff = () => {
   useEffect(() => { load(); }, [load]);
 
   const handleSave = async (form) => {
-    if (editing) await updateStaff(editing.id, form);
-    else await createStaff(form);
+    if (editing) await updateStaff(editing.id, form, activeSchoolId);
+    else await createStaff({ ...form, schoolId: activeSchoolId });
     await load();
   };
 
   const handleDelete = async () => {
     setActionLoading(true);
-    try { await deleteStaff(deleting.id); await load(); }
+    try { await deleteStaff(deleting.id, activeSchoolId); await load(); }
     finally { setActionLoading(false); setDeleting(null); }
   };
 
@@ -540,7 +541,7 @@ export const Payroll = () => {
     setLoading(true);
     try {
       const [e, s] = await Promise.all([
-        getPayrollEntries({ academicYear: selectedYear, term: selectedTerm }),
+        getPayrollEntries({ schoolId: activeSchoolId, academicYear: selectedYear, term: selectedTerm }),
         getStaff({ schoolId: activeSchoolId }),
       ]);
       setEntries(e);
@@ -574,6 +575,7 @@ export const Payroll = () => {
       const s      = staff.find((x) => x.id === form.staffId);
       const result = await recordPayroll({
         ...form,
+        schoolId:     activeSchoolId,
         staffName:    s?.fullName,
         academicYear: selectedYear,
         term:         selectedTerm,
@@ -739,9 +741,9 @@ export const Expenses = () => {
     if (!selectedTerm || !selectedYear) return;
     setLoading(true);
     try {
-      setExpenses(await getExpenses({ academicYear: selectedYear, term: selectedTerm }));
+      setExpenses(await getExpenses({ schoolId: activeSchoolId, academicYear: selectedYear, term: selectedTerm }));
     } finally { setLoading(false); }
-  }, [selectedTerm, selectedYear]);
+  }, [selectedTerm, selectedYear, activeSchoolId]);
 
   useEffect(() => { loadExpenses(); }, [loadExpenses]);
 
@@ -757,7 +759,7 @@ export const Expenses = () => {
     if (!form.amount || Number(form.amount) <= 0) { setFormError('Enter a valid amount.'); return; }
     setSaving(true);
     try {
-      await recordExpense({ ...form, academicYear: selectedYear, term: selectedTerm }, user.id);
+      await recordExpense({ ...form, schoolId: activeSchoolId, academicYear: selectedYear, term: selectedTerm }, user.id);
       await loadExpenses();
       setModalOpen(false);
     } catch (e) { setFormError(authErrorMessage(e)); }
@@ -766,7 +768,7 @@ export const Expenses = () => {
 
   const handleDelete = async () => {
     setActionLoading(true);
-    try { await deleteExpense(deleting.id); await loadExpenses(); }
+    try { await deleteExpense(deleting.id, activeSchoolId); await loadExpenses(); }
     finally { setActionLoading(false); setDeleting(null); }
   };
 
@@ -970,12 +972,13 @@ export const Settings = () => {
 
   // ── SchoolPay Code coverage report (read-only diagnostic) ──
   useEffect(() => {
+    if (!activeSchoolId) return;
     let cancelled = false;
     const load = async () => {
       setReportLoading(true);
       setReportError('');
       try {
-        const rows = await getStudentsWithoutSchoolpayCode();
+        const rows = await getStudentsWithoutSchoolpayCode(null, activeSchoolId);
         if (cancelled) return;
         setStudentsWithoutCode(rows);
       } catch (e) {
@@ -987,13 +990,13 @@ export const Settings = () => {
     };
     load();
     return () => { cancelled = true; };
-  }, []);
+  }, [activeSchoolId]);
 
   const loadSchoolpayReport = async () => {
     setReportLoading(true);
     setReportError('');
     try {
-      const rows = await getStudentsWithoutSchoolpayCode();
+      const rows = await getStudentsWithoutSchoolpayCode(null, activeSchoolId);
       setStudentsWithoutCode(rows);
     } catch (e) {
       setReportError(e.message || 'Failed to load SchoolPay Code report.');

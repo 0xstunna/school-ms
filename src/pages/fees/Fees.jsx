@@ -335,8 +335,8 @@ const PaymentModal = ({ open, onClose, onSave, config, surConfig, selectedTerm, 
   useEffect(() => {
     if (!selected || !config) return;
     setBalance(null);
-    getStudentBalance(selected.id, selected.classLevel, selectedYear, selectedTerm).then(setBalance);
-  }, [selected, config, selectedTerm, selectedYear]);
+    getStudentBalance(selected.id, selected.classLevel, selectedYear, selectedTerm, schoolId).then(setBalance);
+  }, [selected, config, selectedTerm, selectedYear, schoolId]);
 
   useEffect(() => {
     if (balanceManuallySet || !balance) return;
@@ -664,7 +664,7 @@ const Fees = () => {
       });
       const balances = await Promise.all(
         students.map((s) =>
-          getStudentBalance(s.id, s.classLevel, selectedYear, selectedTerm).catch(() => null)
+          getStudentBalance(s.id, s.classLevel, selectedYear, selectedTerm, activeSchoolId).catch(() => null)
         )
       );
       setRows(students.map((s, i) => {
@@ -711,7 +711,7 @@ const Fees = () => {
   }), [rows]);
 
   const handleRecordPayment = async (data) => {
-    await recordPayment(data, user.id);
+    await recordPayment({ ...data, schoolId: activeSchoolId }, user.id);
     loadTable();
   };
 

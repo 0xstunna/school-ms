@@ -43,12 +43,12 @@ const Dashboard = () => {
         setConfig(cfg);
         const [students, staff, feeTotal, attendance] = await Promise.all([
           getStudentCount(activeSchoolId),
-          isEnabled('staff') ? getStaffCount() : Promise.resolve(null),
+          isEnabled('staff') ? getStaffCount(activeSchoolId) : Promise.resolve(null),
           isEnabled('fees')
-            ? getTermFeeCollection(cfg?.academicYear, cfg?.currentTerm)
+            ? getTermFeeCollection(cfg?.academicYear, cfg?.currentTerm, activeSchoolId)
             : Promise.resolve(null),
           isEnabled('attendance')
-            ? getTodayStats(getCurrentDateISO())
+            ? getTodayStats(getCurrentDateISO(), activeSchoolId)
             : Promise.resolve(null),
         ]);
         setStats({ students, staff, feeTotal, attendance });

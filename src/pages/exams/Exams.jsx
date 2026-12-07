@@ -22,7 +22,7 @@ const isNlscCard = (card) => Boolean(card && card.subjectsAtDOrAbove !== undefin
 /* ─────────────────────────────────────────────
    CREATE EXAM MODAL (unchanged)
 ───────────────────────────────────────────── */
-const ExamModal = ({ open, onClose, onSave, config }) => {
+const ExamModal = ({ open, onClose, onSave, config, schoolId }) => {
   const [form, setForm] = useState({ name: '', examType: 'CAT', classLevel: 'S1', classStream: 'all', subjectId: '', subjectName: '', outOf: '100', date: '' });
   const [subjects, setSubjects] = useState([]);
   const [error, setError]       = useState('');
@@ -32,13 +32,13 @@ const ExamModal = ({ open, onClose, onSave, config }) => {
     if (open) {
       setError('');
       setForm((p) => ({ ...p, academicYear: config?.academicYear, term: config?.currentTerm }));
-      getSubjects({ classLevel: form.classLevel }).then(setSubjects);
+      getSubjects({ schoolId, classLevel: form.classLevel }).then(setSubjects);
     }
   }, [open, config]);
 
   useEffect(() => {
-    getSubjects({ classLevel: form.classLevel }).then(setSubjects);
-  }, [form.classLevel]);
+    getSubjects({ schoolId, classLevel: form.classLevel }).then(setSubjects);
+  }, [form.classLevel, schoolId]);
 
   const set = (f) => (e) => setForm((p) => ({ ...p, [f]: e.target.value }));
 
@@ -284,7 +284,7 @@ const ReportCardsModal = ({ open, onClose, config }) => {
       // NLSC: attach project work for the stand-alone line on the report card
       if (card.subjectsAtDOrAbove !== undefined) {
         try {
-          const pw = await getProjectWork({ studentId: card.student.id, year: config?.academicYear });
+          const pw = await getProjectWork({ schoolId: activeSchoolId, studentId: card.student.id, year: config?.academicYear });
           printData.projectWork = pw;
         } catch (e) {
           console.warn('Could not load project work for print:', e.message);
@@ -315,7 +315,7 @@ const ReportCardsModal = ({ open, onClose, config }) => {
         const data = { ...card };
         if (card.subjectsAtDOrAbove !== undefined) {
           try {
-            const pw = await getProjectWork({ studentId: card.student.id, year: config?.academicYear });
+            const pw = await getProjectWork({ schoolId: activeSchoolId, studentId: card.student.id, year: config?.academicYear });
             data.projectWork = pw;
           } catch (e) {
             console.warn('Could not load project work for print:', e.message);
@@ -746,7 +746,10 @@ const Exams = () => {
 
   const handleDelete = async () => {
     setActionLoading(true);
-    try { await deleteExam(deleting.id); await load(); }
+    try {
+    await deleteExam(deleting.id, activeSchoolId);
+    await load();
+  }
     finally { setActionLoading(false); setDeleting(null); }
   };
 
@@ -820,7 +823,7 @@ const Exams = () => {
         )}
       </Card>
 
-      <ExamModal open={createOpen} onClose={() => setCreateOpen(false)} onSave={handleCreate} config={config} />
+      <ExamModal open={createOpen} onClose={() => setCreateOpen(false)} onSave={handleCreate} config={config} schoolId={activeSchoolId} />
       <MarksModal open={!!marksExam} onClose={() => setMarksExam(null)} exam={marksExam} />
       <ReportCardsModal open={reportCardsOpen} onClose={() => setReportCardsOpen(false)} config={config} />
       <BroadsheetModal open={broadsheetOpen} onClose={() => setBroadsheetOpen(false)} config={config} />

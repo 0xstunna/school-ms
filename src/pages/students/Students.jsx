@@ -223,14 +223,17 @@ const Students = () => {
 
   const handleSave = async (form) => {
     const payload = { ...form, schoolId: activeSchoolId };
-    if (editing) await updateStudent(editing.id, payload);
+    if (editing) await updateStudent(editing.id, payload, activeSchoolId);
     else         await createStudent(payload);
     await load();
   };
 
   const handleDelete = async () => {
     setActionLoading(true);
-    try { await deleteStudent(deleting.id); await load(); }
+    try {
+      await deleteStudent(deleting.id, activeSchoolId);
+      await load();
+    }
     finally { setActionLoading(false); setDeleting(null); }
   };
 

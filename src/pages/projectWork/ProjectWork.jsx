@@ -67,12 +67,12 @@ export const ProjectWork = () => {
 
   const loadRecords = useCallback(async () => {
     try {
-      const recs = await getProjectWork();
+      const recs = await getProjectWork({ schoolId: activeSchoolId });
       setRecords(recs);
     } catch (e) {
       setError(authErrorMessage(e) || 'Failed to load project work records.');
     }
-  }, []);
+  }, [activeSchoolId]);
 
   useEffect(() => { loadRecords(); }, [loadRecords]);
 
@@ -140,6 +140,7 @@ export const ProjectWork = () => {
     setSaving(true);
     try {
       const data = {
+        schoolId: activeSchoolId,
         studentId: form.studentId,
         year: form.year,
         title: form.title.trim(),
@@ -149,7 +150,7 @@ export const ProjectWork = () => {
         notes: form.notes.trim(),
       };
       if (editing) {
-        await updateProjectWork(editing, data);
+        await updateProjectWork(editing, data, activeSchoolId);
       } else {
         await saveProjectWork(data);
       }
@@ -166,7 +167,7 @@ export const ProjectWork = () => {
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this project work record?')) return;
     try {
-      await deleteProjectWork(id);
+      await deleteProjectWork(id, activeSchoolId);
       await loadRecords();
     } catch (e) { setError(authErrorMessage(e) || 'Failed to delete.'); }
   };
