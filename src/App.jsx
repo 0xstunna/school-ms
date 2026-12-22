@@ -18,6 +18,7 @@ import { Staff, Payroll, Expenses, Settings } from './pages/staff/Staff.jsx';
 import UserManagement from './pages/users/UserManagement.jsx';
 import Subjects from './pages/settings/Subjects.jsx';
 import ProjectWork from './pages/projectWork/ProjectWork.jsx';
+import LearnerInsights from './pages/learnerInsights/LearnerInsights.jsx';
 import { LoadingScreen } from './components/common/Badge.jsx';
 import './index.css';
 
@@ -69,6 +70,7 @@ const AppRoutes = ({ schoolName, onCreateSchool }) => {
         <Route path="students/import" element={<FeatureRoute feature="studentImport"><RoleGuard roles={['admin']}><ImportStudents /></RoleGuard></FeatureRoute>} />
         <Route path="attendance" element={<FeatureRoute feature="attendance"><RoleGuard roles={['admin','teacher']}><Attendance /></RoleGuard></FeatureRoute>} />
         <Route path="exams" element={<FeatureRoute feature="exams"><RoleGuard roles={['admin','teacher']}><Exams /></RoleGuard></FeatureRoute>} />
+        <Route path="learner-insights" element={<FeatureRoute feature="learnerInsights"><RoleGuard roles={['admin','teacher']}><LearnerInsights /></RoleGuard></FeatureRoute>} />
 
         {/* Finance — Admin + Bursar (hidden by default) */}
         <Route path="fees" element={<FeatureRoute feature="fees"><RoleGuard roles={['admin','bursar']}><Fees /></RoleGuard></FeatureRoute>} />

@@ -10,6 +10,7 @@
 - Cold boot no longer exposes or reads top-level setup/config state before authentication.
 - Onboarding creates setup and app configuration beneath `schools/{schoolId}/config`.
 - Vercel `/api/*` requests are handled by a server-only Express adapter; Firebase Admin credentials must not be exposed as `VITE_*` variables.
+- Learner Insights reads only the active school's students and exam results and does not invent risk labels or thresholds.
 
 ## Outstanding Verification
 

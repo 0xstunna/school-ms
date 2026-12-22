@@ -12,6 +12,7 @@
 | Vercel API routing | Implemented and locally smoke-tested; actual Vercel deployment still required |
 | Project Work route compatibility | Implemented and regression-tested |
 | Automated security and regression testing | CI workflow and complete unit suite implemented; emulator runner configured and blocked locally by DNS 403 |
+| Learner Intelligence foundation | Implemented and unit-tested; tenant-scoped longitudinal subject performance and missing-assessment views without support labels |
 
 ## Next Workstream
 

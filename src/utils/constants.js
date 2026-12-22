@@ -98,6 +98,14 @@ export const NAV_ITEMS = [
     feature: 'exams',
     roles: ['admin', 'teacher'],
   },
+  {
+    id: 'learnerInsights',
+    label: 'Learner Insights',
+    path: '/learner-insights',
+    icon: 'TrendingUp',
+    feature: 'learnerInsights',
+    roles: ['admin', 'teacher'],
+  },
   { type: 'divider', label: 'Finance', roles: ['admin', 'bursar'] },
   {
     id: 'fees',

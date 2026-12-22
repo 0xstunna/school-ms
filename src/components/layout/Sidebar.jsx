@@ -3,6 +3,7 @@ import {
   LayoutDashboard, GraduationCap, ClipboardList, BookOpen,
   Wallet, Banknote, Receipt, Users, ShieldCheck, Settings,
   ChevronRight, LogOut, BookMarked, Upload,
+  TrendingUp,
 } from 'lucide-react';
 import AlamaLogo from '../../components/common/AlamaLogo.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -11,7 +12,7 @@ import { getVisibleNavItems } from '../../utils/featureFlags.js';
 
 const ICONS = {
   LayoutDashboard, GraduationCap, ClipboardList, BookOpen,
-  Wallet, Banknote, Receipt, Users, ShieldCheck, Settings, BookMarked, Upload,
+  Wallet, Banknote, Receipt, Users, ShieldCheck, Settings, BookMarked, Upload, TrendingUp,
 };
 
 const Sidebar = ({ onLogout }) => {

@@ -33,6 +33,7 @@ export const FEATURES = {
   academicYear:     true,   // Academic year setting (Settings page)
   termSettings:     true,   // Term settings (part of academic-year config)
   nlscGrading:      true,   // NLSC competence-based grading setup (Settings page)
+  learnerInsights:  true,   // Read-only learner progress and missing-assessment views
   setup:            true,   // Setup wizard (creates first admin + app config)
 
   // ── Out of scope (hidden by default) ──
