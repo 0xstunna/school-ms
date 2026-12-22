@@ -11,7 +11,7 @@
 | School onboarding consistency | Implemented and unit-tested; cold boot now opens Login and onboarding is explicit |
 | Vercel API routing | Implemented and locally smoke-tested; actual Vercel deployment still required |
 | Project Work route compatibility | Implemented and regression-tested |
-| Automated security and regression testing | Static tenant-rule checks added; emulator suite remains environment-blocked |
+| Automated security and regression testing | CI workflow and complete unit suite implemented; emulator runner configured and blocked locally by DNS 403 |
 
 ## Next Workstream
 

@@ -17,6 +17,7 @@
 - Verify the rules on a published Firebase project without granting production write access.
 - Review remaining service methods for every frontend-supplied tenant identifier.
 - Confirm that platform-administrator access remains least-privilege and does not bypass school memberships unless explicitly required.
+ - Publish the CI workflow and confirm emulator security suites pass on GitHub-hosted runners.
 
 ## Current Limitation
 
