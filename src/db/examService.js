@@ -1,4 +1,4 @@
-import { getAllDocs, safeGet, setDocument, deleteDocument, generateId } from './firebase.js';
+import { db, collection, query, where, getDocs, safeGet, setDocument, deleteDocument, generateId } from './firebase.js';
 import { getGrade } from '../utils/grading.js';
 import { getPortfolio } from './portfolioService.js';
 
@@ -6,7 +6,10 @@ const COL_EXAMS   = 'exams';
 const COL_RESULTS = 'exam_results';
 
 export const getExams = async (filters = {}) => {
-  let results = await getAllDocs(COL_EXAMS);
+  const { schoolId } = filters;
+  if (!schoolId) throw new Error('schoolId is required to read exams.');
+  const snap = await getDocs(query(collection(db, COL_EXAMS), where('schoolId', '==', schoolId)));
+  let results = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   if (filters.classLevel)   results = results.filter((e) => e.classLevel   === filters.classLevel);
   if (filters.academicYear) results = results.filter((e) => e.academicYear === filters.academicYear);
   if (filters.term)         results = results.filter((e) => e.term         === filters.term);
@@ -16,13 +19,19 @@ export const getExams = async (filters = {}) => {
   return results.sort((a, b) => b.date?.localeCompare(a.date || '') || 0);
 };
 
-export const getExamById = async (id) => safeGet(COL_EXAMS, id);
+export const getExamById = async (id, schoolId) => {
+  if (!schoolId) throw new Error('schoolId is required to access an exam.');
+  const exam = await safeGet(COL_EXAMS, id);
+  return exam?.schoolId === schoolId ? exam : null;
+};
 
 export const createExam = async (data, createdBy) => {
+  if (!data.schoolId) throw new Error('schoolId is required to create an exam.');
   const id      = generateId('exam');
   const today   = new Date().toISOString().split('T')[0];
   const docData = {
     type:         'exam',
+    schoolId:     data.schoolId,
     name:         data.name.trim(),
     examType:     data.examType,
     classLevel:   data.classLevel,
@@ -39,21 +48,37 @@ export const createExam = async (data, createdBy) => {
   return { id, ...docData };
 };
 
-export const deleteExam = async (id) => deleteDocument(COL_EXAMS, id);
+export const deleteExam = async (id, schoolId) => {
+  if (!schoolId) throw new Error('schoolId is required to delete an exam.');
+  const exam = await safeGet(COL_EXAMS, id);
+  if (!exam || exam.schoolId !== schoolId) throw new Error('Exam not found in the active school.');
+  return deleteDocument(COL_EXAMS, id);
+};
 
 // ── Results ───────────────────────────────────────────────────────────────────
 
-export const getResultsForExam = async (examId) => {
-  const all = await getAllDocs(COL_RESULTS);
+export const getResultsForExam = async (examId, schoolId) => {
+  if (!schoolId) throw new Error('schoolId is required to read exam results.');
+  const snap = await getDocs(
+    query(collection(db, COL_RESULTS), where('schoolId', '==', schoolId), where('examId', '==', examId))
+  );
+  const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   return all.filter((r) => r.examId === examId);
 };
 
-export const getResultsForStudent = async (studentId) => {
-  const all = await getAllDocs(COL_RESULTS);
+export const getResultsForStudent = async (studentId, schoolId) => {
+  if (!schoolId) throw new Error('schoolId is required to read exam results.');
+  const snap = await getDocs(
+    query(collection(db, COL_RESULTS), where('schoolId', '==', schoolId), where('studentId', '==', studentId))
+  );
+  const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   return all.filter((r) => r.studentId === studentId);
 };
 
-export const saveResult = async (examId, studentId, marks, outOf, recordedBy) => {
+export const saveResult = async (examId, studentId, marks, outOf, recordedBy, schoolId) => {
+  if (!schoolId) throw new Error('schoolId is required to save exam results.');
+  const exam = await safeGet(COL_EXAMS, examId);
+  if (!exam || exam.schoolId !== schoolId) throw new Error('Exam not found in the active school.');
   // Deterministic ID: one result per student per exam — saving twice overwrites
   const id         = `result_${examId}_${studentId}`;
   const existing   = await safeGet(COL_RESULTS, id);
@@ -62,6 +87,7 @@ export const saveResult = async (examId, studentId, marks, outOf, recordedBy) =>
 
   const docData = {
     type:       'exam_result',
+    schoolId,
     examId,
     studentId,
     marks:      Number(marks),
@@ -77,7 +103,8 @@ export const saveResult = async (examId, studentId, marks, outOf, recordedBy) =>
   return { id, ...docData };
 };
 
-export const bulkSaveResults = async (examId, results, outOf, recordedBy) => {
+export const bulkSaveResults = async (examId, results, outOf, recordedBy, schoolId) => {
+  if (!schoolId) throw new Error('schoolId is required to save exam results.');
   // Determine academicYear from the exam document
   const examDoc = await safeGet(COL_EXAMS, examId);
   const academicYear = examDoc?.academicYear || new Date().getFullYear();
@@ -85,7 +112,7 @@ export const bulkSaveResults = async (examId, results, outOf, recordedBy) => {
   // Gate: every student must have a portfolio before marks can be saved
   const missing = [];
   for (const r of results) {
-    const portfolio = await getPortfolio(r.studentId, academicYear);
+    const portfolio = await getPortfolio(r.studentId, academicYear, schoolId);
     if (!portfolio) missing.push(r.studentId);
   }
   if (missing.length > 0) {
@@ -94,5 +121,5 @@ export const bulkSaveResults = async (examId, results, outOf, recordedBy) => {
     );
   }
 
-  return Promise.all(results.map((r) => saveResult(examId, r.studentId, r.marks, outOf, recordedBy)));
+  return Promise.all(results.map((r) => saveResult(examId, r.studentId, r.marks, outOf, recordedBy, schoolId)));
 };

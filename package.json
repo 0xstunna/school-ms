@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
-    "test": "node src/services/__tests__/grading.test.js && node src/services/__tests__/ranking.test.js && node src/services/__tests__/marksEntry.test.js && node src/services/__tests__/studentsWithoutCode.test.js",
+    "test": "node src/services/__tests__/grading.test.js && node src/services/__tests__/ranking.test.js && node src/services/__tests__/marksEntry.test.js && node src/services/__tests__/studentsWithoutCode.test.js && node src/services/__tests__/tenantIsolationRules.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

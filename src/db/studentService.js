@@ -1,9 +1,12 @@
-import { getAllDocs, safeGet, setDocument, updateDocument, deleteDocument, generateId } from './firebase.js';
+import { db, collection, query, where, getDocs, safeGet, setDocument, updateDocument, deleteDocument } from './firebase.js';
 
 const COL = 'students';
 
 export const getStudents = async (filters = {}) => {
-  let results = await getAllDocs(COL);
+  const { schoolId } = filters;
+  if (!schoolId) throw new Error('schoolId is required to read students.');
+  const snap = await getDocs(query(collection(db, COL), where('schoolId', '==', schoolId)));
+  let results = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   if (filters.classLevel)  results = results.filter((s) => s.classLevel  === filters.classLevel);
   if (filters.stream)      results = results.filter((s) => s.stream      === filters.stream);
   if (filters.classStream) results = results.filter((s) => s.classStream === filters.classStream);
@@ -22,18 +25,28 @@ export const getStudents = async (filters = {}) => {
   return results.sort((a, b) => a.fullName?.localeCompare(b.fullName || '') || 0);
 };
 
-export const getStudentById = async (id) => safeGet(COL, id);
+export const getStudentById = async (id, schoolId) => {
+  if (!schoolId) throw new Error('schoolId is required to access a student.');
+  const student = await safeGet(COL, id);
+  return student?.schoolId === schoolId ? student : null;
+};
 
-export const getStudentBySchoolpayCode = async (code) => {
+export const getStudentBySchoolpayCode = async (code, schoolId) => {
   if (!code) return null;
-  return safeGet(COL, String(code).trim());
+  if (!schoolId) throw new Error('schoolId is required to access a student.');
+  const student = await safeGet(COL, String(code).trim());
+  return student?.schoolId === schoolId ? student : null;
 };
 
 export const createStudent = async (data) => {
+  if (!data.schoolId) throw new Error('schoolId is required to create a student.');
   const schoolpayCode = (data.schoolpayCode || '').trim();
   if (!schoolpayCode) throw new Error('SchoolPay Code is required.');
 
-  const all = await getAllDocs(COL);
+  const snap = await getDocs(
+    query(collection(db, COL), where('schoolId', '==', data.schoolId))
+  );
+  const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   if (all.find((s) => String(s.schoolpayCode || '').trim() === schoolpayCode))
     throw new Error(`A student with SchoolPay code ${schoolpayCode} already exists.`);
 
@@ -46,6 +59,7 @@ export const createStudent = async (data) => {
 
   const docData = {
     type:                 'student',
+    schoolId:             data.schoolId,
     schoolpayCode,
     source,
     fullName:             data.fullName.trim(),
@@ -69,15 +83,18 @@ export const createStudent = async (data) => {
   return { id, ...docData };
 };
 
-export const updateStudent = async (id, updates) => {
+export const updateStudent = async (id, updates, schoolId) => {
+  if (!schoolId) throw new Error('schoolId is required to update a student.');
   const existing = await safeGet(COL, id);
-  if (!existing) throw new Error('Student not found.');
+  if (!existing || existing.schoolId !== schoolId) throw new Error('Student not found in the active school.');
+  const { schoolId: _ignored, ...safeUpdates } = updates || {};
 
   const classLevel = updates.classLevel || existing.classLevel;
   const stream     = updates.stream     || existing.stream;
 
   const payload = {
-    ...updates,
+    ...safeUpdates,
+    schoolId,
     classLevel,
     stream,
     classStream: `${classLevel}${stream}`,
@@ -92,10 +109,17 @@ export const updateStudent = async (id, updates) => {
   return { ...existing, ...payload, id };
 };
 
-export const deleteStudent = async (id) => deleteDocument(COL, id);
+export const deleteStudent = async (id, schoolId) => {
+  if (!schoolId) throw new Error('schoolId is required to delete a student.');
+  const existing = await safeGet(COL, id);
+  if (!existing || existing.schoolId !== schoolId) throw new Error('Student not found in the active school.');
+  return deleteDocument(COL, id);
+};
 
-export const getStudentCount = async () => {
-  const all = await getAllDocs(COL);
+export const getStudentCount = async (schoolId) => {
+  if (!schoolId) throw new Error('schoolId is required to count students.');
+  const snap = await getDocs(query(collection(db, COL), where('schoolId', '==', schoolId)));
+  const all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   return all.filter((s) => s.status === 'active').length;
 };
 
@@ -105,7 +129,12 @@ export const getStudentCount = async () => {
  * by SchoolPay Code. Accepts an optional `students` list for testing; otherwise
  * reads all students. Does not modify any data.
  */
-export const getStudentsWithoutSchoolpayCode = async (students = null) => {
-  const all = students ?? (await getAllDocs(COL));
+export const getStudentsWithoutSchoolpayCode = async (students = null, schoolId) => {
+  if (students === null) {
+    if (!schoolId) throw new Error('schoolId is required to read students.');
+    const snap = await getDocs(query(collection(db, COL), where('schoolId', '==', schoolId)));
+    students = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  }
+  const all = students;
   return all.filter((s) => !s.schoolpayCode || String(s.schoolpayCode).trim() === '');
 };

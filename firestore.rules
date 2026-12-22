@@ -16,19 +16,41 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
-    // Caller is signed in, has a profile, the profile is ACTIVE, and the role
-    // matches. Checking `active` here means deactivated users lose write
-    // access too, not just read access.
+    // Caller is signed in, has an active profile, an active membership in the
+    // claimed active school, and the role from the server-issued custom claim.
+    // The profile is checked live so stale membership/role state cannot grant
+    // access after a server-side deactivation or role change.
     function hasRole(role) {
       return isSignedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && callerProfile().data.active == true
-        && callerProfile().data.role == role;
+        && request.auth.token.active == true
+        && request.auth.token.am == true
+        && request.auth.token.schoolId != null
+        && request.auth.token.role == role
+        && (
+          callerProfile().data.schoolIds.hasAny([request.auth.token.schoolId])
+          || callerProfile().data.schoolId == request.auth.token.schoolId
+        )
+        && callerProfile().data.membershipActive[request.auth.token.schoolId] != false
+        && (
+          callerProfile().data.role == role
+          || callerProfile().data.roles[request.auth.token.schoolId].hasAny([role])
+        )
+        && exists(/databases/$(database)/documents/schools/$(request.auth.token.schoolId))
+        && get(/databases/$(database)/documents/schools/$(request.auth.token.schoolId)).data.status == 'active';
     }
 
     function isAdmin()   { return hasRole('admin'); }
     function isTeacher() { return hasRole('teacher'); }
     function isBursar()  { return hasRole('bursar'); }
+    function isPlatformAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && callerProfile().data.active == true
+        && callerProfile().data.platformAdmin == true
+        && request.auth.token.platformAdmin == true;
+    }
 
     // Signed-in, active staff (admin / teacher / bursar).
     function isStaff() {
@@ -70,10 +92,10 @@ service cloud.firestore {
     // MULTI-TENANCY HELPERS
     // ─────────────────────────────────────────────────────────────
 
-    // Returns the active schoolId from the caller's custom claims.
-    // Writes without schoolId in claims (e.g. pre-setup) default to null.
+    // Claims are authoritative for the active tenant. The client cannot set or
+    // forge these signed values.
     function activeSchoolId() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.schoolId;
+      return request.auth.token.schoolId;
     }
 
     // On create, validates that the incoming document has a schoolId that matches
@@ -93,21 +115,48 @@ service cloud.firestore {
     // Reads require explicit authorization; canReadDoc grants access when the
     // document's schoolId matches the caller's active tenant.
     function canReadDoc(resourceDoc) {
-      return resourceDoc.data.schoolId == activeSchoolId();
+      return (isStaff() && resourceDoc.data.schoolId == activeSchoolId())
+        || isPlatformAdmin();
     }
 
     // ─────────────────────────────────────────────────────────────
     // SCHOOL SETTINGS: config/app_config + config/setup
     // ─────────────────────────────────────────────────────────────
     match /config/{doc} {
-      allow read: if isStaff() || doc == 'app_config' || doc == 'setup';
+      allow read: if doc == 'setup' || (
+        isStaff()
+        && (resource.data.schoolId == activeSchoolId() || doc == 'grading_settings')
+      );
 
       allow create: if doc == 'app_config' && isAdmin()
+        && request.resource.data.schoolId == activeSchoolId()
         && validLogo(request.resource.data);
       allow update: if doc == 'app_config' && isAdmin() && setupDone()
+        && request.resource.data.schoolId == activeSchoolId()
+        && resource.data.schoolId == activeSchoolId()
         && validLogo(request.resource.data);
 
       allow create: if doc == 'setup' && isSignedIn() && setupNotDone();
+    }
+
+    // Per-school configuration lives under the tenant root.
+    match /schools/{schoolId} {
+      allow read: if isPlatformAdmin()
+        || (isStaff() && schoolId == activeSchoolId());
+      allow create, update: if isPlatformAdmin();
+
+      match /config/{doc} {
+        allow read: if isPlatformAdmin()
+          || (isStaff() && schoolId == activeSchoolId());
+        allow create, update: if isPlatformAdmin()
+          || (isAdmin() && schoolId == activeSchoolId()
+              && (
+                doc == 'app_config'
+                || doc == 'grading_settings'
+                || doc == 'setup'
+              )
+              && (doc != 'app_config' || validLogo(request.resource.data)));
+      }
     }
 
     // logoUrl must be null or a string under 450,000 characters.
@@ -128,7 +177,15 @@ service cloud.firestore {
     // USER ACCOUNTS: users/{userId}
     // ─────────────────────────────────────────────────────────────
     match /users/{userId} {
-      allow read: if isStaff();
+      allow read: if isPlatformAdmin()
+        || request.auth.uid == userId
+        || (
+          isStaff()
+          && (
+            resource.data.schoolId == activeSchoolId()
+            || resource.data.schoolIds.hasAny([activeSchoolId()])
+          )
+        );
 
       allow create: if (isAdmin() && validRole())
         || isFirstAdminCreate(userId);
@@ -148,7 +205,7 @@ service cloud.firestore {
     // Admin-only create/update (manual add + SchoolPay import; client-chosen
     // doc IDs are allowed). Students are never deleted, only set inactive.
     match /students/{studentId} {
-      allow read: if isStaff();
+      allow read: if canReadDoc(resource);
 
       allow create: if validSchoolIdOnCreate() && isAdmin();
       allow update: if validSchoolIdOnUpdate() && isAdmin() && resource.data.schoolId == activeSchoolId();
@@ -156,7 +213,7 @@ service cloud.firestore {
     }
 
     match /exam_results/{resultId} {
-      allow read: if isStaff();
+      allow read: if canReadDoc(resource);
 
       allow create: if validSchoolIdOnCreate() && (isAdmin() || isTeacher());
       allow update: if validSchoolIdOnUpdate() && (isAdmin() || isTeacher()) && resource.data.schoolId == activeSchoolId();
@@ -164,7 +221,7 @@ service cloud.firestore {
     }
 
     match /exams/{examId} {
-      allow read: if isStaff();
+      allow read: if canReadDoc(resource);
 
       allow create: if validSchoolIdOnCreate() && (isAdmin() || isTeacher());
       allow update: if validSchoolIdOnUpdate() && (isAdmin() || isTeacher()) && resource.data.schoolId == activeSchoolId();
@@ -172,7 +229,7 @@ service cloud.firestore {
     }
 
     match /projectWork/{pwId} {
-      allow read: if isStaff();
+      allow read: if canReadDoc(resource);
 
       allow create: if validSchoolIdOnCreate() && (isAdmin() || isTeacher());
       allow update: if validSchoolIdOnUpdate() && (isAdmin() || isTeacher()) && resource.data.schoolId == activeSchoolId();
@@ -180,7 +237,7 @@ service cloud.firestore {
     }
 
     match /attendance/{attendanceId} {
-      allow read: if isStaff();
+      allow read: if canReadDoc(resource);
 
       allow create: if validSchoolIdOnCreate() && (isAdmin() || isTeacher());
       allow update: if validSchoolIdOnUpdate() && (isAdmin() || isTeacher()) && resource.data.schoolId == activeSchoolId();
@@ -188,7 +245,7 @@ service cloud.firestore {
     }
 
     match /classes/{classId} {
-      allow read: if isStaff();
+      allow read: if canReadDoc(resource);
 
       allow create: if validSchoolIdOnCreate() && isAdmin();
       allow update: if validSchoolIdOnUpdate() && isAdmin() && resource.data.schoolId == activeSchoolId();
@@ -196,7 +253,7 @@ service cloud.firestore {
     }
 
     match /subjects/{subjectId} {
-      allow read: if isStaff();
+      allow read: if canReadDoc(resource);
 
       allow create: if validSchoolIdOnCreate() && isAdmin();
       allow update: if validSchoolIdOnUpdate() && isAdmin() && resource.data.schoolId == activeSchoolId();
@@ -207,7 +264,7 @@ service cloud.firestore {
     // STAFF RECORDS: staff/{staffId}
     // ─────────────────────────────────────────────────────────────
     match /staff/{staffId} {
-      allow read: if isStaff();
+      allow read: if canReadDoc(resource);
 
       allow create: if validSchoolIdOnCreate() && isAdmin();
       allow update: if validSchoolIdOnUpdate() && isAdmin() && resource.data.schoolId == activeSchoolId();
@@ -218,7 +275,7 @@ service cloud.firestore {
     // FINANCE
     // ─────────────────────────────────────────────────────────────
     match /fee_structures/{feeId} {
-      allow read: if isStaff();
+      allow read: if canReadDoc(resource);
 
       allow create: if validSchoolIdOnCreate() && (isAdmin() || isBursar());
       allow update: if validSchoolIdOnUpdate() && (isAdmin() || isBursar()) && resource.data.schoolId == activeSchoolId();
@@ -226,7 +283,7 @@ service cloud.firestore {
     }
 
     match /fee_payments/{paymentId} {
-      allow read: if isStaff();
+      allow read: if canReadDoc(resource);
 
       allow create: if validSchoolIdOnCreate() && (isAdmin() || isBursar());
       allow update: if validSchoolIdOnUpdate() && (isAdmin() || isBursar()) && resource.data.schoolId == activeSchoolId();
