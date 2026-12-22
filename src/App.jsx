@@ -1,10 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext.jsx';
 import { SchoolProvider } from './contexts/SchoolContext.jsx';
 import RoleGuard from './guards/RoleGuard.jsx';
 import { isEnabled } from './utils/featureFlags.js';
-import { isSetupComplete, getConfig } from './db/configService.js';
 import AppLayout from './components/layout/AppLayout.jsx';
 import SetupWizard from './pages/setup/SetupWizard.jsx';
 import LandingPage from './pages/LandingPage.jsx';
@@ -51,12 +50,11 @@ const FeatureRoute = ({ feature, children }) => {
 };
 
 // ─── Inner app (needs auth context) ──────────────────────────────────────────
-const AppRoutes = ({ setupDone, schoolName, onSetupComplete }) => {
+const AppRoutes = ({ schoolName, onCreateSchool }) => {
   const { user, loading } = useAuth();
 
   if (loading) return <LoadingScreen message="Starting up..." />;
-  if (!setupDone) return <SetupWizard onComplete={onSetupComplete} />;
-  if (!user) return <Login schoolName={schoolName} />;
+  if (!user) return <Login schoolName={schoolName} onCreateSchool={onCreateSchool} />;
 
   // Helper: gating NLSC features. If nlscGrading is off, redirect to dashboard.
   const nlscGate = () => isEnabled('nlscGrading') || <Navigate to="/" replace />;
@@ -86,12 +84,10 @@ const AppRoutes = ({ setupDone, schoolName, onSetupComplete }) => {
         {/* NLSC-gated route: project work only visible when NLSC grading is enabled */}
         <Route
           path="project-work"
-          render={() =>
-            isEnabled('nlscGrading') ? (
+          element={
+            <FeatureRoute feature="nlscGrading">
               <RoleGuard roles={['admin','teacher']}><ProjectWork /></RoleGuard>
-            ) : (
-              <Navigate to="/" replace />
-            )
+            </FeatureRoute>
           }
         />
 
@@ -122,42 +118,10 @@ const App = () => {
   }
 
   const [enterApp, setEnterApp] = useState(false);
-  const [setupDone, setSetupDone] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [schoolName, setSchoolName] = useState('');
-  const [initializing, setInitializing] = useState(true);
-
-  useEffect(() => {
-    // Only touch Firestore once the visitor actually enters the app, so the
-    // marketing landing page loads instantly and never depends on the network.
-    if (!enterApp) return;
-    const init = async () => {
-      try {
-        // isSetupComplete reads config/setup (the first-admin guard flag).
-        // Firestore rules allow this read without authentication so the app can
-        // detect setup status on every cold boot before any user is signed in.
-        const done = await isSetupComplete();
-        setSetupDone(done);
-        if (done) {
-          const cfg = await getConfig();
-          setSchoolName(cfg?.schoolName || '');
-        }
-      } catch (e) {
-        // Most likely cause: Firestore rules not yet published, or no network on
-        // first run before any data is cached locally. Treat as "setup not done"
-        // so the wizard is shown rather than being stuck on a loading screen.
-        console.error('[App init] Firestore read failed:', e?.code, e?.message);
-        setSetupDone(false);
-      } finally {
-        setInitializing(false);
-      }
-    };
-    init();
-  }, [enterApp]);
-
-  const handleSetupComplete = async () => {
-    const cfg = await getConfig();
-    setSchoolName(cfg?.schoolName || '');
-    setSetupDone(true);
+  const handleSetupComplete = async (schoolId) => {
+    setShowOnboarding(false);
   };
 
   // Public marketing site.
@@ -166,26 +130,20 @@ const App = () => {
   }
 
   return (
-    <SchoolProvider>
-      <BrowserRouter>
-        <AuthProvider>
-          {initializing ? (
-            <div className="min-h-screen bg-navy-950 flex items-center justify-center">
-              <div className="text-center">
-                <div className="w-12 h-12 border-4 border-navy-600 border-t-amber-400 rounded-full animate-spin mx-auto mb-3" />
-                <p className="text-navy-400 text-sm">Loading Alama…</p>
-              </div>
-            </div>
+    <BrowserRouter>
+      <AuthProvider>
+        <SchoolProvider>
+          {showOnboarding ? (
+            <SetupWizard onComplete={handleSetupComplete} />
           ) : (
             <AppRoutes
-              setupDone={setupDone}
               schoolName={schoolName}
-              onSetupComplete={handleSetupComplete}
+              onCreateSchool={() => setShowOnboarding(true)}
             />
           )}
-        </AuthProvider>
-      </BrowserRouter>
-    </SchoolProvider>
+        </SchoolProvider>
+      </AuthProvider>
+    </BrowserRouter>
   );
 };
 

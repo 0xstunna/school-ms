@@ -14,22 +14,12 @@ import { safeGet, setDocument, updateDocument } from './firebase.js';
 // settings. Missing school configuration now returns an explicit unconfigured
 // state instead.
 //
-// One exception: `isSetupComplete()` called with NO schoolId (cold boot before
-// any user is signed in) reads the top-level `config/setup` platform bootstrap
-// flag only. This is a one-time "has the platform been set up at all?" signal
-// used to decide whether to show the Setup Wizard on first launch. It is NOT a
-// per-school config value and does not read any school's configuration. Once a
-// schoolId is known, setup status is school-specific (per-school config/setup).
-//
-// Existing top-level `config/{doc}` documents are NOT deleted (preserving data
-// for a future migration), but they are no longer read as a fallback for config
-// values. See the Milestone 2.2 completion report for the documented migration
-// strategy.
-//
-// All functions take `schoolId` as a required parameter.
+// `isSetupComplete` must always receive a schoolId. Cold boot resolves to Login;
+// school onboarding is an explicit registration action rather than a global
+// platform bootstrap state. Existing top-level `config/{doc}` documents are
+// preserved for migration but are never read as configuration fallbacks.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const COL_CONFIG   = 'config';
 const COL_SCHOOLS  = 'schools';
 const DOC_SETUP    = 'setup';
 const DOC_APP_CFG  = 'app_config';
@@ -47,17 +37,11 @@ function schoolConfigPath(schoolId) {
 
 /**
  * Returns true only when the given school's per-school setup doc exists and
- * marks setup complete. When called with no schoolId (cold boot before
- * sign-in), reads the top-level config/setup platform bootstrap flag so
- * existing single-school installations are not sent back through the wizard.
+ * marks setup complete. It never consults a global setup flag.
  */
 export const isSetupComplete = async (schoolId) => {
-  if (schoolId) {
-    const setup = await safeGet(schoolConfigPath(schoolId), DOC_SETUP);
-    return setup?.setupComplete === true;
-  }
-  // Cold-boot platform bootstrap flag: has ANY school been set up yet?
-  const setup = await safeGet(COL_CONFIG, DOC_SETUP);
+  if (!schoolId) throw new Error('schoolId is required to read setup status.');
+  const setup = await safeGet(schoolConfigPath(schoolId), DOC_SETUP);
   return setup?.setupComplete === true;
 };
 

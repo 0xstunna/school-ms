@@ -7,7 +7,7 @@ import Button from '../../components/common/Button.jsx';
 import { Input } from '../../components/common/Input.jsx';
 import { authErrorMessage } from '../../lib/authErrors.js';
 
-const Login = ({ schoolName }) => {
+const Login = ({ schoolName, onCreateSchool }) => {
   const { login } = useAuth();
   const navigate   = useNavigate();
 
@@ -142,6 +142,15 @@ const Login = ({ schoolName }) => {
           <p className="text-center text-xs text-slate-400 mt-8">
             Forgot your password? Contact your administrator.
           </p>
+          {onCreateSchool && (
+            <button
+              type="button"
+              onClick={onCreateSchool}
+              className="block mx-auto mt-4 text-sm font-medium text-navy-700 hover:text-navy-900"
+            >
+              Create a school
+            </button>
+          )}
 
           <div className="mt-8 pt-6 border-t border-slate-200">
             <p className="text-center text-xs text-slate-400">

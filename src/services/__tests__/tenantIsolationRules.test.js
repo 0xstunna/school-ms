@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const rules = fs.readFileSync('firestore.rules', 'utf8');
+const app = fs.readFileSync('src/App.jsx', 'utf8');
+const configService = fs.readFileSync('src/db/configService.js', 'utf8');
 
 const checks = [
   {
@@ -34,6 +36,16 @@ const checks = [
     name: 'school membership and role claims are live-validated',
     pass: rules.includes('request.auth.token.am == true') &&
       rules.includes('membershipActive[request.auth.token.schoolId] != false'),
+  },
+  {
+    name: 'cold boot does not read a global setup or config fallback',
+    pass: app.includes('showOnboarding') &&
+      !app.includes('isSetupComplete()') &&
+      !app.includes('getConfig()'),
+  },
+  {
+    name: 'setup status requires an explicit schoolId',
+    pass: configService.includes("if (!schoolId) throw new Error('schoolId is required to read setup status.')"),
   },
 ];
 

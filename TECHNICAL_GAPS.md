@@ -6,9 +6,21 @@
 - Several academic services still need every read/write path audited against `schoolId`.
 - Legacy top-level configuration documents must not be used as tenant fallbacks.
 
+## Onboarding and Configuration
+
+- Cold boot no longer consults a global setup flag.
+- Setup status and app configuration require an explicit `schoolId`.
+- Login includes an explicit "Create a school" action.
+
+## Project Work Routing
+
+- The `/project-work` route now uses React Router v6 `element` routing.
+- The route retains NLSC feature gating and admin/teacher role protection.
+
 ## Deployment
 
-- Vercel configuration only rewrites paths to the SPA; no serverless adapter is verified for `/api`.
+- Vercel `/api/*` routing and a serverless Express adapter are now configured.
+- The deployed Vercel environment still requires Firebase Admin credentials and an actual deployment smoke test.
 - Firebase Admin credentials must remain server-only.
 
 ## Offline

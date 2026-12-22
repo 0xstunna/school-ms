@@ -7,6 +7,9 @@
 - Per-school `schools/{schoolId}/config/{doc}` paths are now explicitly matched.
 - Cross-school writes require the incoming and existing `schoolId` to match the active tenant.
 - User reads are restricted to the caller, same-school staff, or platform administrators.
+- Cold boot no longer exposes or reads top-level setup/config state before authentication.
+- Onboarding creates setup and app configuration beneath `schools/{schoolId}/config`.
+- Vercel `/api/*` requests are handled by a server-only Express adapter; Firebase Admin credentials must not be exposed as `VITE_*` variables.
 
 ## Outstanding Verification
 

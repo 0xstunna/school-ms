@@ -244,6 +244,18 @@ const tests = [
     if (school.onboardingIdempotencyKey !== 'key_new') {
       throw new Error('idempotency key should be stored on the school doc.');
     }
+    const setupWrite = sdk.calls.writes.find((w) =>
+      w.col === 'schools' && w.subCol === 'config' && w.docId === 'setup'
+    );
+    const configWrite = sdk.calls.writes.find((w) =>
+      w.col === 'schools' && w.subCol === 'config' && w.docId === 'app_config'
+    );
+    if (!setupWrite || setupWrite.data.setupComplete !== true) {
+      throw new Error('Per-school setup should be written and marked complete.');
+    }
+    if (!configWrite || configWrite.data.schoolId !== result.schoolId) {
+      throw new Error('Per-school app config should use the server-generated schoolId.');
+    }
   }),
 
   test('claims are small and contain only the active school', async () => {

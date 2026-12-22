@@ -87,6 +87,27 @@ npm run dev
 
 The app will open in Electron. On first launch, the **Setup Wizard** appears.
 
+## 9. Deploy the trusted API on Vercel
+
+The repository includes `api/index.js` and a Vercel rewrite that sends
+`/api/*` requests to the trusted Express application. Configure these
+server-only Vercel environment variables:
+
+```bash
+FIREBASE_PROJECT_ID=your_project_id
+GOOGLE_APPLICATION_CREDENTIALS=/var/task/path/to/service-account.json
+```
+
+For Vercel, prefer the platform's secret injection mechanism or a supported
+Application Default Credential setup. Never prefix Firebase Admin credentials
+with `VITE_` or commit a service-account key.
+
+After deployment:
+
+```bash
+curl https://your-domain.vercel.app/api/health
+```
+
 ---
 
 ## 🔒 Firestore Security Rules (production)
